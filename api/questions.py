@@ -187,22 +187,25 @@ def questions_reanswer(item_id: int):
 @bp.route("/export", methods=["GET"])
 def questions_export():
     fmt = (request.args.get("format") or "json").lower()
-    rows = db.export_rows(
+    filters = dict(
         keyword=request.args.get("keyword", "").strip(),
         source=request.args.get("source", "").strip(),
         qtype=request.args.get("type", "").strip(),
     )
 
     if fmt == "csv":
+        # 流式：分批查询 + 分块发送，几万条导出内存占用是常数
         return Response(
-            db.to_csv_bytes(rows),
+            db.iter_csv_bytes(**filters),
             mimetype="text/csv; charset=utf-8",
             headers={"Content-Disposition": "attachment; filename=question_bank.csv"},
         )
 
     if fmt == "xlsx":
+        # xlsx 是 zip 容器，openpyxl 必须 seek 完整文件，无法真流式；
+        # 用 write_only 模式省行级内存，数据仍要整体落一个临时缓冲
         try:
-            payload = _rows_to_xlsx(rows)
+            payload = _rows_to_xlsx(db.iter_export_rows(**filters))
         except Exception as exc:  # noqa: BLE001
             return fail(f"xlsx 导出失败: {exc}", 500)
         return Response(
@@ -213,20 +216,21 @@ def questions_export():
 
     import json as _json
     return Response(
-        _json.dumps({"success": True, "data": rows}, ensure_ascii=False, indent=2).encode("utf-8"),
+        _json.dumps({"success": True, "data": db.export_rows(**filters)},
+                    ensure_ascii=False, indent=2).encode("utf-8"),
         mimetype="application/json; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=question_bank.json"},
     )
 
 
-def _rows_to_xlsx(rows: list[dict[str, Any]]) -> bytes:
+def _rows_to_xlsx(rows) -> bytes:
+    """write_only 模式：行写入后即释放，行级内存 O(1)（容器本身仍整体保存）。"""
     import io as _io
 
     import openpyxl
 
-    book = openpyxl.Workbook()
-    sheet = book.active
-    sheet.title = "题库"
+    book = openpyxl.Workbook(write_only=True)
+    sheet = book.create_sheet("题库")
     sheet.append(["id", "题目", "答案", "选项", "题型", "来源", "创建时间"])
     for row in rows:
         sheet.append([

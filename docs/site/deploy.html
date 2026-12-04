@@ -39,6 +39,15 @@ docker compose restart              # 重启
 docker compose up -d --build        # 改代码后重建
 docker compose down                 # 停止</code></pre>
 
+<h2>预构建镜像（GHCR）</h2>
+<p>不想自己 build 的话，直接用 Releases 自动发布的多架构镜像（amd64 / arm64，覆盖 x86 NAS 与树莓派等 ARM 设备）：</p>
+<pre><code>docker pull ghcr.io/apertureprism/quizharbor:latest
+docker run -d --name quizharbor -p 5000:5000 \
+  -v ./data:/data \
+  -e OCS_ADMIN_TOKEN=你的token \
+  ghcr.io/apertureprism/quizharbor:latest</code></pre>
+<p>镜像随版本发布（<code>ghcr.io/apertureprism/quizharbor:1.0</code> / <code>1.0.0</code>），也可以继续用上面的 <code>docker compose build</code> 本地构建。</p>
+
 <h2>不用 Docker</h2>
 <pre><code>pip install -r requirements.txt waitress
 OCS_ADMIN_TOKEN=你的token waitress-serve --call --host 0.0.0.0 --port 5000 main:create_app</code></pre>

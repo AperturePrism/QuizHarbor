@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -341,3 +342,41 @@ def ocs_self_test():
         "wire_separator": wire_sep,
         "expected_handler_result": [None, answer] if answer else None,
     })
+
+
+# ---------------------------------------------------------------- 备份管理
+
+@bp.route("/backups", methods=["GET"])
+def backups_list():
+    from utils import backup
+    return ok({"backups": backup.list_backups()})
+
+
+@bp.route("/backups", methods=["POST"])
+def backups_create():
+    """手动触发一次备份。"""
+    from utils import backup
+    path = backup.create_backup(label="manual")
+    if path is None:
+        return fail("备份失败，详见服务端日志", 500)
+    return ok({"name": path.name, "size": path.stat().st_size})
+
+
+@bp.route("/backups/<path:name>", methods=["GET"])
+def backups_download(name: str):
+    from flask import send_from_directory
+    from utils import backup
+    safe = Path(name).name
+    if not safe.startswith("question_bank.") or not safe.endswith(".db"):
+        return fail("非法的备份文件名")
+    return send_from_directory(backup.BACKUP_DIR, safe, as_attachment=True)
+
+
+@bp.route("/backups/<path:name>/restore", methods=["POST"])
+def backups_restore(name: str):
+    """用备份覆盖当前库。需要下一次启动生效（SQLite 打开状态下覆盖，
+    WAL 会重新对齐；运行中的连接仍指向旧 inode，重启后读到新库）。"""
+    from utils import backup
+    if not backup.restore_backup(name):
+        return fail("备份不存在或文件名非法", 404)
+    return ok({"restored": True, "note": "已恢复，重启服务后生效"})

@@ -830,6 +830,79 @@ def export_rows(keyword: str = "", source: str = "", qtype: str = "") -> list[di
     return [_row_to_dict(r) for r in rows]
 
 
+def iter_export_rows(keyword: str = "", source: str = "", qtype: str = "",
+                     batch: int = 500):
+    """流式导出行。和 export_rows 同样的过滤逻辑，但 fetchmany 分批，
+    全程内存里只有一批（几百行）—— 几万条导出内存占用是常数。
+
+    注意：生成器持有连接，调用方必须消费完（或关闭生成器），
+    连接才会释放。Flask 流式响应天然满足这一点。
+    """
+    where, params = [], []
+    if keyword:
+        match = _fts_match_query(keyword)
+        if match:
+            where.append(
+                "id IN (SELECT rowid FROM question_fts WHERE question_fts MATCH ?)"
+            )
+            params.append(match)
+        else:
+            where.append("(question LIKE ? OR answer LIKE ?)")
+            params.extend([f"%{keyword}%", f"%{keyword}%"])
+    if source:
+        where.append("source = ?")
+        params.append(source)
+    if qtype:
+        where.append("type = ?")
+        params.append(qtype)
+    clause = f"WHERE {' AND '.join(where)}" if where else ""
+
+    with connect() as conn:
+        _ensure_fts(conn)
+        cursor = conn.execute(
+            f"SELECT id, question, answer, options, type, source, created_at "
+            f"FROM question_answer {clause} ORDER BY id ASC",
+            params,
+        )
+        while True:
+            rows = cursor.fetchmany(batch)
+            if not rows:
+                break
+            for r in rows:
+                yield _row_to_dict(r)
+
+
+_CSV_HEADER = ["id", "question", "answer", "options", "type", "source", "created_at"]
+
+
+def iter_csv_bytes(keyword: str = "", source: str = "", qtype: str = "",
+                   batch: int = 500):
+    """流式导出 CSV 字节块（带 UTF-8 BOM，Excel 直开不乱码）。
+
+    每凑够一批才编码一个 chunk，而不是把整个文件攒在内存里。
+    """
+    # BOM 必须是第一个字节
+    yield "﻿".encode("utf-8")
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(_CSV_HEADER)
+    written = 0
+    for row in iter_export_rows(keyword, source, qtype, batch):
+        writer.writerow([
+            row.get("id", ""), row.get("question", ""), row.get("answer", ""),
+            row.get("options", ""), row.get("type", ""), row.get("source", ""),
+            row.get("created_at", ""),
+        ])
+        written += 1
+        if written % batch == 0:
+            yield buffer.getvalue().encode("utf-8")
+            # StringIO 重新利用：truncate(0) 清内容但保留缓冲区容量
+            buffer.seek(0)
+            buffer.truncate(0)
+    if written % batch:
+        yield buffer.getvalue().encode("utf-8")
+
+
 def upsert_many(rows: list[dict[str, Any]]) -> int:
     """按 id 批量更新（供导入向导的「确认写入」用）。返回影响行数。"""
     if not rows:

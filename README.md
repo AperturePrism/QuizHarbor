@@ -758,6 +758,12 @@ mtime 自动计算（见 `utils/config.py` 的 `asset_version`），改完前端
 
 ### Docker（推荐）
 
+不想自己构建可以直接拉多架构镜像（amd64 / arm64）：
+
+```bash
+docker run -d --name quizharbor -p 5000:5000   -v ./data:/data   -e OCS_ADMIN_TOKEN=你的token   ghcr.io/apertureprism/quizharbor:latest
+```
+
 ```bash
 git clone https://github.com/AperturePrism/QuizHarbor.git ocs-question-bank
 cd ocs-question-bank

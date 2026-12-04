@@ -18,7 +18,7 @@ from flask import Flask, Response, jsonify, render_template, send_from_directory
 
 from api import register_blueprints
 from api.common import HEALTH_PROBE_TITLE  # noqa: F401  供 healthcheck 引用
-from utils import db, ocs
+from utils import backup, db, ocs
 from utils.config import PROJECT_ROOT, api_endpoint, asset_version, get_config
 
 WEBUI_DIR = PROJECT_ROOT / "webui"
@@ -68,6 +68,8 @@ def create_app() -> Flask:
     pruned = db.prune_query_log(30)
     if pruned:
         print(f"[DB] 清理了 {pruned} 条过期查询日志")
+    # 自动备份：启动时先兜一份，此后每 24h 一次（守护线程，失败不影响服务）
+    backup.start_backup_daemon()
     register_blueprints(app)
     register_webui(app)
     return app
