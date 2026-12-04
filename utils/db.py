@@ -32,6 +32,15 @@ CREATE TABLE IF NOT EXISTS app_meta (
     key TEXT PRIMARY KEY,
     value TEXT
 );
+CREATE TABLE IF NOT EXISTS query_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    question_norm TEXT,
+    source TEXT,              -- cache(本地命中) / upstream / ai / none / pending
+    hit INTEGER,              -- 1 = 有答案, 0 = 没答上
+    latency_ms INTEGER        -- 本次查询总耗时
+);
+CREATE INDEX IF NOT EXISTS idx_query_log_ts ON query_log(ts DESC);
 """
 
 # question_norm 是归一化后的题干，用作跨平台匹配的查询键。
@@ -599,6 +608,119 @@ def stats(days: int = 14) -> dict[str, Any]:
         "daily": daily,
         "db_path": str(DB_PATH),
     }
+
+
+# ---------------------------------------------------------------- 查询日志
+
+def log_query(question_norm: str, source: str, hit: bool,
+              latency_ms: int) -> None:
+    """记录一次真实查询（命中/未命中、来源、耗时）。
+
+    失败静默 —— 日志是观测工具，不能因为记日志把查询搞挂。
+    """
+    try:
+        with connect() as conn:
+            conn.execute(
+                "INSERT INTO query_log (question_norm, source, hit, latency_ms) "
+                "VALUES (?, ?, ?, ?)",
+                (question_norm, source, 1 if hit else 0, int(latency_ms)),
+            )
+            conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[QUERY-LOG] 记录失败（忽略）: {exc}")
+
+
+def query_log_stats(days: int = 7) -> dict[str, Any]:
+    """近 N 天查询命中率统计。
+
+    返回逐日命中率曲线 + 汇总。health/probe 探测不记日志，
+    所以这里的每一条都是真实答题请求。
+    """
+    from datetime import date, timedelta
+
+    days = _to_int(days, 7, 1, 90)
+    with connect() as conn:
+        # 逐日：查询数、命中数、AI 调用数
+        rows = conn.execute(
+            "SELECT date(ts) AS d, COUNT(*) AS q, "
+            "SUM(hit) AS hits, "
+            "SUM(CASE WHEN source='ai' THEN 1 ELSE 0 END) AS ai_calls, "
+            "AVG(latency_ms) AS avg_ms "
+            "FROM query_log "
+            "WHERE date(ts) >= date('now', 'localtime', ?) "
+            "GROUP BY date(ts)",
+            (f"-{days - 1} days",),
+        ).fetchall()
+        by_day = {r["d"]: r for r in rows}
+
+        totals = conn.execute(
+            "SELECT COUNT(*) AS q, SUM(hit) AS hits, "
+            "SUM(CASE WHEN source='ai' THEN 1 ELSE 0 END) AS ai_calls, "
+            "SUM(CASE WHEN source='cache' THEN 1 ELSE 0 END) AS cache_hits, "
+            "SUM(CASE WHEN source='upstream' THEN 1 ELSE 0 END) AS upstream_hits, "
+            "AVG(latency_ms) AS avg_ms "
+            "FROM query_log WHERE date(ts) >= date('now', 'localtime', ?)",
+            (f"-{days - 1} days",),
+        ).fetchone()
+
+        # 独立题目数：同一道题答过多遍只算一道
+        distinct = conn.execute(
+            "SELECT COUNT(DISTINCT question_norm) AS c FROM query_log "
+            "WHERE date(ts) >= date('now', 'localtime', ?) AND question_norm != ''",
+            (f"-{days - 1} days",),
+        ).fetchone()["c"]
+
+    today_date = date.today()
+    daily = []
+    for offset in range(days - 1, -1, -1):
+        day = today_date - timedelta(days=offset)
+        key = day.isoformat()
+        row = by_day.get(key)
+        q = int(row["q"]) if row else 0
+        hits = int(row["hits"] or 0) if row else 0
+        daily.append({
+            "date": key,
+            "queries": q,
+            "hits": hits,
+            "ai_calls": int(row["ai_calls"] or 0) if row else 0,
+            # 命中率 = 有答案的比例（本地 + 上游 + AI 都算答上了）
+            "rate": round(hits / q, 3) if q else None,
+            "avg_ms": round(float(row["avg_ms"] or 0)) if row else None,
+        })
+
+    total_q = int(totals["q"] or 0)
+    total_hits = int(totals["hits"] or 0)
+    ai_calls = int(totals["ai_calls"] or 0)
+    cache_hits = int(totals["cache_hits"] or 0)
+    return {
+        "daily": daily,
+        "queries": total_q,
+        "hits": total_hits,
+        "rate": round(total_hits / total_q, 3) if total_q else None,
+        "cache_hits": cache_hits,
+        "cache_rate": round(cache_hits / total_q, 3) if total_q else None,
+        "ai_calls": ai_calls,
+        # 省下的 AI 调用 = 有答案的请求里没走 AI 的（本地/上游直接命中）
+        "ai_saved": max(0, total_hits - ai_calls),
+        "distinct_questions": int(distinct),
+        "avg_ms": round(float(totals["avg_ms"] or 0)),
+    }
+
+
+def prune_query_log(keep_days: int = 30) -> int:
+    """清理 N 天前的查询日志。返回删除行数。供启动时和定期调用。"""
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM query_log "
+                "WHERE date(ts) < date('now', 'localtime', ?)",
+                (f"-{keep_days} days",),
+            )
+            conn.commit()
+            return cur.rowcount
+    except Exception as exc:  # noqa: BLE001
+        print(f"[QUERY-LOG] 清理失败（忽略）: {exc}")
+        return 0
 
 
 def export_rows(keyword: str = "", source: str = "", qtype: str = "") -> list[dict[str, Any]]:

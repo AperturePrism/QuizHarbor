@@ -240,6 +240,11 @@
     const todayCount = stats.today || 0;
 
     cards.innerHTML = '';
+    const qs = stats.query_stats || {};
+    const rateText = qs.rate != null ? `${Math.round(qs.rate * 100)}%` : '—';
+    const rateSub = qs.queries
+      ? `${qs.queries} 次查询 · 本地直命中 ${qs.cache_hits ?? 0} · 省 ${qs.ai_saved ?? 0} 次 AI`
+      : '暂无查询数据';
     cards.append(
       card({
         label: '题库总量', icon: 'database', tone: '',
@@ -250,6 +255,11 @@
         label: '今日新增', icon: 'bolt', tone: 'ok',
         value: todayCount, valueClass: '',
         sub: `近 7 天 ${weekTotal} 条`,
+      }),
+      card({
+        label: '近 7 天命中率', icon: 'target', tone: 'ok',
+        value: rateText, valueClass: '',
+        sub: rateSub,
       }),
       card({
         label: '当前模型', icon: 'flask', tone: 'info',

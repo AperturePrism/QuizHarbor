@@ -64,6 +64,10 @@ def create_app() -> Flask:
     ) + 1024 * 1024
 
     db.init_database()
+    # 查询日志保留 30 天，启动时顺手清一次（查询量大时靠这个兜底）
+    pruned = db.prune_query_log(30)
+    if pruned:
+        print(f"[DB] 清理了 {pruned} 条过期查询日志")
     register_blueprints(app)
     register_webui(app)
     return app

@@ -98,6 +98,8 @@ def stats():
     data["endpoint"] = api_endpoint(cfg)
     data["model"] = cfg["model"]
     data["native_params"] = bool(cfg.get("native_params"))
+    # 查询命中率（近 7 天）：本地/上游/AI 各占多少、省了多少次 AI 调用
+    data["query_stats"] = db.query_log_stats(days=7)
     return ok(data)
 
 

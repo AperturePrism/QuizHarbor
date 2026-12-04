@@ -20,6 +20,7 @@ from flask import Blueprint, Response, jsonify, request
 
 from api.common import HEALTH_PROBE_TITLE
 from utils import db, ocs
+from utils.normalize import normalize_question as ocs_norm_key
 from utils.aiAnwser import (
     is_error_answer, looks_like_echo, parse_images, query_large_model,
     query_large_model_multimodal,
@@ -343,6 +344,10 @@ def search_answer():
                     payload["options"] = cached.get("options")
                     payload["type"] = cached.get("type")
                     payload["created_at"] = cached.get("created_at")
+                db.log_query(
+                    ocs_norm_key(title), "cache", True,
+                    int((time.monotonic() - started_at) * 1000),
+                )
                 return _envelope(payload)
 
             print(f"[QUERY] 缓存答案与题型不匹配，重新提问: "
@@ -374,6 +379,13 @@ def search_answer():
         payload = coalesce_inflight(
             title if not image_urls else "",
             _resolve_uncached,
+        )
+        # 记录查询日志：命中率统计的数据源（health/probe 不经过这里）
+        db.log_query(
+            ocs_norm_key(title),
+            str(payload.get("source") or "none"),
+            int(payload.get("code") == 1),
+            int((time.monotonic() - started_at) * 1000),
         )
         # payload 是 _envelope 要的形状；leader 抛异常时 coalesce 会原样
         # 向上抛，由下面的 except 统一兜底 —— 合并层不吞异常。
