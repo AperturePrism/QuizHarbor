@@ -25,6 +25,7 @@ from utils.aiAnwser import (
     query_large_model_multimodal,
 )
 from utils.config import get_config
+from utils.inflight import coalesce as coalesce_inflight
 from utils.upstream import query_upstream
 
 bp = Blueprint("query", __name__, url_prefix="/api")
@@ -115,6 +116,107 @@ def _envelope(payload: dict[str, Any], http: int = 200) -> tuple[Response, int] 
         body["error"] = msg or "查询失败"
         body["code"] = -1
     return jsonify(body), http
+
+
+def _resolve_uncached_impl(cfg: dict[str, Any], title: str, options: str,
+                           declared_type: str, internal_type: str,
+                           wire_sep: str, image_urls: list[str],
+                           to_wire, started_at: float,
+                           ) -> dict[str, Any] | None:
+    """缓存未命中后的完整解析：外部题库竞速 -> AI 兜底。
+
+    被 inflight.coalesce 调用：同题并发时只有 leader 进入这里，
+    其余请求等它的结果。返回 payload dict（交给 _finish 包装），
+    或在 AI 失败时返回 code=0 的 payload —— 合并层只搬运结果，
+    不理解内容。
+    """
+    def to_internal(answer: str) -> str:
+        # 模型/上游可能用别的分隔符，统一成存储层的 ###
+        return ocs.to_internal_answer(answer, separator=wire_sep)
+
+    print(f"[QUERY] 未命中缓存，尝试上游: title={title[:60]!r} type={declared_type!r}")
+
+    # 第二层：外部题库（言溪等）。命中就落库，下次同题直接走缓存。
+    # 图片题跳过这一步 —— 外部题库只认文字，带图去问纯属浪费一次请求。
+    if cfg.get("upstream_enabled", True) and not image_urls:
+        upstream = query_upstream(title, options, declared_type)
+        if upstream and upstream.get("answer"):
+            normalized = to_internal(upstream["answer"])
+            item_id = -1
+            if cfg.get("cache_ai_answer", True):
+                item_id = db.upsert(
+                    title, normalized, options, internal_type,
+                    source=str(upstream.get("bank") or "upstream"),
+                )
+            return {
+                "code": 1,
+                "data": to_wire(normalized),
+                "msg": f"来于{upstream.get('bank') or '外部题库'}",
+                "source": "upstream",
+                "bank": upstream.get("bank"),
+                "id": item_id,
+                "cached": bool(cfg.get("cache_ai_answer", True)),
+            }
+
+    # 第三层：AI 兜底。有图时走多模态。
+    #
+    # 注意超时预算：OCS 的连通性检查只等几百毫秒，如果这里同步调 AI
+    # （要 2-4 秒），检查会超时并把题库标成「连接失败」。所以先看已经
+    # 花了多久 —— 快超预算就立刻返回，AI 转后台补缓存。
+    elapsed = time.monotonic() - started_at
+    budget = float(cfg.get("ai_budget_seconds") or AI_BUDGET_SECONDS)
+    if elapsed > budget and not image_urls:
+        print(f"[QUERY] 已耗时 {elapsed:.2f}s 超过预算 {budget}s，"
+              f"先返回未找到，AI 转后台补充")
+        _background_ai_fill(title, options, internal_type, image_urls, wire_sep)
+        return {
+            "code": 0,
+            "data": None,
+            "msg": "题库未收录，正在后台查询，稍后再试",
+            "source": "pending",
+        }
+
+    if image_urls:
+        print(f"[QUERY] 调用多模态模型：{len(image_urls)} 张图")
+        ai_answer = query_large_model_multimodal(
+            title, options, internal_type, image_urls
+        )
+    else:
+        print(f"[QUERY] 上游题库未命中，调用 AI")
+        ai_answer = query_large_model(title, options, internal_type)
+    print(f"[QUERY] AI 返回: {ai_answer!r}")
+
+    # 入库前校验：错误、题干回显、答案格式与题型不匹配，都不缓存
+    if (ai_answer and not is_error_answer(ai_answer)
+            and not looks_like_echo(ai_answer, title)):
+        normalized = to_internal(ai_answer)
+        cacheable = ocs.answer_matches_type(normalized, options, declared_type)
+        if not cacheable:
+            print(f"[QUERY] AI 答案格式与题型不匹配，不入库: {normalized!r} "
+                  f"type={declared_type!r}")
+        item_id = -1
+        if cfg.get("cache_ai_answer", True) and cacheable:
+            item_id = db.upsert(
+                title, normalized, options, internal_type, source="ai"
+            )
+        return {
+            "code": 1,
+            "data": to_wire(normalized),
+            "msg": "AI回答",
+            "source": "ai",
+            "id": item_id,
+            "cached": bool(cfg.get("cache_ai_answer", True)),
+        }
+
+    # 未找到：把原因放在 msg 里，OCS 的 handler 会展示给用户
+    # 注意区分「模型拒绝作答」和「接口失败」——前者不是错误，只是没答上来
+    is_refusal = bool(ai_answer) and not is_error_answer(ai_answer)
+    return {
+        "code": 0,
+        "data": None,
+        "msg": ai_answer if is_refusal else (ai_answer or "未找到答案"),
+        "source": "none",
+    }
 
 
 def _read_params() -> dict[str, Any]:
@@ -256,92 +358,26 @@ def search_answer():
                 "source": "probe",
             })
 
-        print(f"[QUERY] 未命中缓存，按顺序尝试上游: title={title[:60]!r} type={declared_type!r}")
-
-        # 第二层：外部题库（言溪等）。命中就落库，下次同题直接走缓存。
-        # 图片题跳过这一步 —— 外部题库只认文字，带图去问纯属浪费一次请求。
-        if cfg.get("upstream_enabled", True) and not image_urls:
-            upstream = query_upstream(title, options, declared_type)
-            if upstream and upstream.get("answer"):
-                normalized = ocs.to_internal_answer(
-                    upstream["answer"], separator=wire_sep
-                )
-                item_id = -1
-                if cfg.get("cache_ai_answer", True):
-                    item_id = db.upsert(
-                        title, normalized, options, internal_type,
-                        source=str(upstream.get("bank") or "upstream"),
-                    )
-                return _envelope({
-                    "code": 1,
-                    "data": to_wire(normalized),
-                    "msg": f"来于{upstream.get('bank') or '外部题库'}",
-                    "source": "upstream",
-                    "bank": upstream.get("bank"),
-                    "id": item_id,
-                    "cached": bool(cfg.get("cache_ai_answer", True)),
-                })
-
-        # 第三层：AI 兜底。有图时走多模态。
+        # 同题并发合并：OCS 刷题时同一道题经常同时来多个请求（多设备、
+        # 页面并发、脚本重试）。走到这里说明缓存没接住，后面的外部题库
+        # 竞速 + AI 兜底既慢又花钱 —— 用归一化题干做 key 合并成一次，
+        # 其余请求等结果。缓存命中的路径在上面已经 return，不会进合并。
         #
-        # 注意超时预算：OCS 的连通性检查只等几百毫秒，如果这里同步调 AI
-        # （要 2-4 秒），检查会超时并把题库标成「连接失败」。所以先看已经
-        # 花了多久 —— 快超预算就立刻返回，AI 转后台补缓存。
-        elapsed = time.monotonic() - started_at
-        budget = float(cfg.get("ai_budget_seconds") or AI_BUDGET_SECONDS)
-        if elapsed > budget and not image_urls:
-            print(f"[QUERY] 已耗时 {elapsed:.2f}s 超过预算 {budget}s，"
-                  f"先返回未找到，AI 转后台补充")
-            _background_ai_fill(title, options, internal_type, image_urls, wire_sep)
-            return _envelope({
-                "code": 0,
-                "data": None,
-                "msg": "题库未收录，正在后台查询，稍后再试",
-                "source": "pending",
-            })
-
-        if image_urls:
-            print(f"[QUERY] 调用多模态模型：{len(image_urls)} 张图")
-            ai_answer = query_large_model_multimodal(
-                title, options, internal_type, image_urls
+        # 图片题不合并（key 为空直接透传）：图片 base64 不进归一化键，
+        # 且多模态调用本来就更贵，错题之间不存在合并语义。
+        def _resolve_uncached() -> dict[str, Any] | None:
+            return _resolve_uncached_impl(
+                cfg, title, options, declared_type, internal_type,
+                wire_sep, image_urls, to_wire, started_at,
             )
-        else:
-            print(f"[QUERY] 上游题库未命中，调用 AI")
-            ai_answer = query_large_model(title, options, internal_type)
-        print(f"[QUERY] AI 返回: {ai_answer!r}")
 
-        # 入库前校验：错误、题干回显、答案格式与题型不匹配，都不缓存
-        if (ai_answer and not is_error_answer(ai_answer)
-                and not looks_like_echo(ai_answer, title)):
-            # 模型可能用别的分隔符，统一成存储层的 ###
-            normalized = ocs.to_internal_answer(ai_answer, separator=wire_sep)
-            cacheable = ocs.answer_matches_type(normalized, options, declared_type)
-            if not cacheable:
-                print(f"[QUERY] AI 答案格式与题型不匹配，不入库: {normalized!r} "
-                      f"type={declared_type!r}")
-            item_id = -1
-            if cfg.get("cache_ai_answer", True) and cacheable:
-                item_id = db.upsert(
-                    title, normalized, options, internal_type, source="ai"
-                )
-            return _envelope({
-                "code": 1,
-                "data": to_wire(normalized),
-                "msg": "AI回答",
-                "source": "ai",
-                "id": item_id,
-                "cached": bool(cfg.get("cache_ai_answer", True)),
-            })
-
-        # 未找到：把原因放在 msg 里，OCS 的 handler 会展示给用户
-        # 注意区分「模型拒绝作答」和「接口失败」——前者不是错误，只是没答上来
-        is_refusal = bool(ai_answer) and not is_error_answer(ai_answer)
-        return _envelope({
-            "code": 0,
-            "data": None,
-            "msg": ai_answer if is_refusal else (ai_answer or "未找到答案"),
-            "source": "none",
-        })
+        payload = coalesce_inflight(
+            title if not image_urls else "",
+            _resolve_uncached,
+        )
+        # payload 是 _envelope 要的形状；leader 抛异常时 coalesce 会原样
+        # 向上抛，由下面的 except 统一兜底 —— 合并层不吞异常。
+        return _envelope(payload)
 
     except Exception as exc:  # noqa: BLE001
         print(f"[QUERY] 失败: {exc}\n{traceback.format_exc()}")

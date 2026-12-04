@@ -245,23 +245,96 @@ def _query_one(bank: dict[str, Any], title: str, options: str,
 
 def query_upstream(title: str, options: str = "", question_type: str = ""
                    ) -> dict[str, Any] | None:
-    """依次问配置里的外部题库，返回第一个答上来的结果。
+    """问配置里的外部题库，返回第一个答上来的结果。
 
-    任何异常都吞掉并继续下一个题库 —— 外部服务不可用不该影响主链路。
+    错峰竞速而不是串行：第 1 个题库发出 HEDGE_STAGGER 秒后还没回，
+    就把第 2 个也发出去（再过 HEDGE_STAGGER 秒发第 3 个……），
+    谁先命中用谁。串行的问题是慢库会拖住后面所有库 —— 单库超时 15s、
+    配 3 个库时最坏要等 45s，竞速后约等于最快那个命中库的耗时。
+
+    任何异常都吞掉并继续 —— 外部服务不可用不该影响主链路。
     """
     cfg = get_config()
     timeout = float(cfg.get("upstream_timeout") or 15)
-
-    for bank in _resolve_banks():
+    banks = _resolve_banks()
+    if not banks:
+        return None
+    if len(banks) == 1:
+        # 单库不必起线程，保持原来的直连路径（也方便测试断言调用）
         started = time.time()
-        result = _query_one(bank, title, options, question_type, timeout)
+        result = _query_one(banks[0], title, options, question_type, timeout)
         elapsed = time.time() - started
-        name = bank.get("display_name") or bank.get("name") or "upstream"
+        name = banks[0].get("display_name") or banks[0].get("name") or "upstream"
         if result:
             print(f"[UPSTREAM] {name} 命中（{elapsed:.2f}s）: {result['answer']!r}")
+        else:
+            print(f"[UPSTREAM] {name} 未命中（{elapsed:.2f}s）")
+        return result
+    return _hedge_query(banks, title, options, question_type, timeout)
+
+
+# 第一个题库发出后等这么久还没结果，就把下一个题库也发出去。
+# 取 0.6s：言溪正常 ~1s，两轮错峰后第二个库在 1.2s 左右出结果，
+# 仍然远快于串行的 2s+；再小会让慢库的请求白白打出去。
+HEDGE_STAGGER = 0.6
+
+
+def _hedge_query(banks: list[dict[str, Any]], title: str, options: str,
+                 question_type: str, timeout: float) -> dict[str, Any] | None:
+    """错峰并发问多个题库，第一个命中的结果胜出。
+
+    用单个 worker 线程按 stagger 间隔逐个发起请求（每个请求自己阻塞至
+    超时），主线程带总超时等待。任一请求命中后通过队列通知主线程立刻返回，
+    未命中的请求让它自然结束（requests 无法真正取消，线程量小、生命周期
+    等于单次查询，不值得为此引入连接池管理）。
+    """
+    import queue
+    import threading
+
+    result_q: queue.Queue[tuple[str, dict[str, Any] | None]] = queue.Queue()
+
+    def worker(bank: dict[str, Any]) -> None:
+        name = bank.get("display_name") or bank.get("name") or "upstream"
+        try:
+            result = _query_one(bank, title, options, question_type, timeout)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[UPSTREAM] {name} 异常: {exc}")
+            result = None
+        result_q.put((name, result))
+
+    launcher = threading.Thread(
+        target=_launch_staggered, args=(banks, worker), daemon=True)
+    launcher.start()
+
+    # 总预算：全部错峰发完 + 单库超时 + 一点余量
+    deadline = HEDGE_STAGGER * (len(banks) - 1) + timeout + 1.0
+    started = time.time()
+    pending = len(banks)
+    while pending > 0:
+        remaining = deadline - (time.time() - started)
+        if remaining <= 0:
+            break
+        try:
+            name, result = result_q.get(timeout=min(remaining, 0.5))
+        except queue.Empty:
+            continue
+        pending -= 1
+        if result:
+            print(f"[UPSTREAM] {name} 命中: {result['answer']!r}")
             return result
-        print(f"[UPSTREAM] {name} 未命中（{elapsed:.2f}s）")
+        print(f"[UPSTREAM] {name} 未命中")
     return None
+
+
+def _launch_staggered(banks: list[dict[str, Any]],
+                      worker) -> None:
+    """按 HEDGE_STAGGER 间隔逐个启动 worker 线程。"""
+    import threading
+
+    for i, bank in enumerate(banks):
+        if i:
+            time.sleep(HEDGE_STAGGER)
+        threading.Thread(target=worker, args=(bank,), daemon=True).start()
 
 
 def test_upstream(title: str = "中华人民共和国的首都是哪里",

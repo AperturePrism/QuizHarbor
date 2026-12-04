@@ -434,3 +434,82 @@ def test_unknown_adapter_falls_back_to_generic(empty_banks, monkeypatch):
     })
     assert result["ok"] is True
     assert result["answer"] == "北京"
+
+
+# ---------------------------------------------------------------- 错峰竞速
+
+def test_hedge_first_hit_wins(configured, monkeypatch):
+    """两个库都命中时，先返回的胜出。"""
+    calls = []
+
+    def fake_query_one(bank, title, options, qtype, timeout):
+        calls.append(bank["name"])
+        # slow 先启动但 2s 才命中；fast 在 stagger 之后启动、0.1s 命中
+        # —— fast（~0.7s）先到队列，胜出
+        import time as _t
+        _t.sleep(0.1 if bank["name"] == "fast" else 2.0)
+        return {"answer": f"ans-{bank['name']}", "bank": bank["name"],
+                "matched_question": title, "from_ai": False}
+
+    monkeypatch.setattr(upstream, "_query_one", fake_query_one)
+    banks = [{"name": "slow", "enabled": True},
+             {"name": "fast", "enabled": True}]
+    result = upstream._hedge_query(banks, "t", "", "single", 5.0)
+    assert result["answer"] == "ans-fast"
+
+
+def test_hedge_slow_first_still_hit(configured, monkeypatch):
+    """第一个库慢（> stagger），第二个快 —— 依然能拿到结果。"""
+    def fake_query_one(bank, title, options, qtype, timeout):
+        import time as _t
+        _t.sleep(1.2 if bank["name"] == "slow" else 0.1)
+        if bank["name"] == "slow":
+            return None
+        return {"answer": "quick", "bank": bank["name"],
+                "matched_question": title, "from_ai": False}
+
+    monkeypatch.setattr(upstream, "_query_one", fake_query_one)
+    monkeypatch.setattr(upstream, "HEDGE_STAGGER", 0.2)
+    banks = [{"name": "slow", "enabled": True},
+             {"name": "quick", "enabled": True}]
+    result = upstream._hedge_query(banks, "t", "", "single", 5.0)
+    assert result["answer"] == "quick"
+
+
+def test_hedge_all_miss(configured, monkeypatch):
+    """全部未命中返回 None。"""
+    monkeypatch.setattr(upstream, "_query_one",
+                        lambda *a: None)
+    monkeypatch.setattr(upstream, "HEDGE_STAGGER", 0.05)
+    banks = [{"name": "a", "enabled": True}, {"name": "b", "enabled": True}]
+    assert upstream._hedge_query(banks, "t", "", "single", 2.0) is None
+
+
+def test_hedge_worker_exception_ignored(configured, monkeypatch):
+    """worker 抛异常不炸整条链路，记为未命中。"""
+    def fake_query_one(bank, title, options, qtype, timeout):
+        if bank["name"] == "boom":
+            raise RuntimeError("boom")
+        return {"answer": "ok", "bank": bank["name"],
+                "matched_question": title, "from_ai": False}
+
+    monkeypatch.setattr(upstream, "_query_one", fake_query_one)
+    monkeypatch.setattr(upstream, "HEDGE_STAGGER", 0.05)
+    banks = [{"name": "boom", "enabled": True},
+             {"name": "good", "enabled": True}]
+    result = upstream._hedge_query(banks, "t", "", "single", 3.0)
+    assert result["answer"] == "ok"
+
+
+def test_query_upstream_single_bank_direct(configured, monkeypatch):
+    """单库走直连路径，不起线程。"""
+    import utils.config as config
+    called = []
+    monkeypatch.setattr(upstream, "_query_one",
+                        lambda *a: called.append(a) or None)
+    monkeypatch.setattr(config, "_cache", {
+        "upstream_enabled": True,
+        "upstream_banks": ["yanxi"],
+    }, raising=False)
+    assert upstream.query_upstream("t") is None
+    assert len(called) == 1
