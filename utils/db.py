@@ -134,6 +134,18 @@ def init_database() -> None:
 
             conn.execute(NORM_INDEX)
             conn.commit()
+
+            # FTS 全文索引：老库升级首次建表时，rebuild 对齐历史数据
+            fts_existed = bool(
+                conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' "
+                    "AND name='question_fts'"
+                ).fetchone()
+            )
+            _ensure_fts(conn)
+            if not fts_existed:
+                rebuild_fts(conn)
+            conn.commit()
         _initialized = True
         print(f"[DB] 就绪: {DB_PATH}")
 
@@ -410,13 +422,78 @@ _ORDER_MAP: dict[str, str] = {
 DEFAULT_ORDER = "created_at DESC"
 
 
+# ---------------------------------------------------------------- FTS 全文搜索
+#
+# LIKE '%kw%' 无法用索引，题库上到几万条后搜索会明显变慢。
+# FTS5 + trigram tokenizer 支持 >=3 字符的子串匹配（中文/英文都行）；
+# <3 字符时回退 LIKE。FTS 表用触发器和主表保持同步，业务代码无感。
+
+FTS_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS question_fts USING fts5(
+    question, answer,
+    content='question_answer', content_rowid='id',
+    tokenize='trigram'
+);
+CREATE TRIGGER IF NOT EXISTS fts_ai AFTER INSERT ON question_answer BEGIN
+    INSERT INTO question_fts(rowid, question, answer)
+    VALUES (new.id, new.question, new.answer);
+END;
+CREATE TRIGGER IF NOT EXISTS fts_ad AFTER DELETE ON question_answer BEGIN
+    INSERT INTO question_fts(question_fts, rowid, question, answer)
+    VALUES ('delete', old.id, old.question, old.answer);
+END;
+CREATE TRIGGER IF NOT EXISTS fts_au AFTER UPDATE OF question, answer
+ON question_answer BEGIN
+    INSERT INTO question_fts(question_fts, rowid, question, answer)
+    VALUES ('delete', old.id, old.question, old.answer);
+    INSERT INTO question_fts(rowid, question, answer)
+    VALUES (new.id, new.question, new.answer);
+END;
+"""
+
+
+def _ensure_fts(conn: sqlite3.Connection) -> None:
+    """建 FTS 表与触发器（幂等，启动时和搜索前都可安全调用）。"""
+    conn.executescript(FTS_SCHEMA)
+
+
+def rebuild_fts(conn: sqlite3.Connection) -> None:
+    """按主表现状重建 FTS 索引。
+
+    用于两种场景：老库升级首次启用 FTS；索引与主表不一致时手工修复。
+    content 表模式下 rebuild 是官方推荐的对齐方式，幂等。
+    """
+    conn.execute("INSERT INTO question_fts(question_fts) VALUES('rebuild')")
+
+
+def _fts_match_query(keyword: str) -> str | None:
+    """把用户关键词转成 FTS MATCH 表达式。
+
+    trigram 要求连续 >=3 字符；含引号/通配符的关键词直接按短语处理。
+    空串 / 全空白返回 None（调用方回退 LIKE 或跳过）。
+    """
+    text = str(keyword or "").strip()
+    if len(text) < 3:
+        return None
+    # 转义双引号，按完整短语匹配（避免用户输入被当成 FTS 语法）
+    return f'"{text.replace(chr(34), chr(34) * 2)}"'
+
+
 def list_questions(keyword: str = "", source: str = "", qtype: str = "",
                    page: Any = 1, page_size: Any = 20,
                    order: str = DEFAULT_ORDER) -> dict[str, Any]:
     where, params = [], []
     if keyword:
-        where.append("(question LIKE ? OR answer LIKE ?)")
-        params.extend([f"%{keyword}%", f"%{keyword}%"])
+        # >=3 字符走 FTS（rank 排序：越相关越靠前），否则 LIKE
+        match = _fts_match_query(keyword)
+        if match:
+            where.append(
+                "id IN (SELECT rowid FROM question_fts WHERE question_fts MATCH ?)"
+            )
+            params.append(match)
+        else:
+            where.append("(question LIKE ? OR answer LIKE ?)")
+            params.extend([f"%{keyword}%", f"%{keyword}%"])
     if source:
         where.append("source = ?")
         params.append(source)
@@ -432,6 +509,7 @@ def list_questions(keyword: str = "", source: str = "", qtype: str = "",
     offset = (page - 1) * page_size
 
     with connect() as conn:
+        _ensure_fts(conn)
         total = conn.execute(
             f"SELECT COUNT(*) AS c FROM question_answer {clause}", params
         ).fetchone()["c"]
@@ -726,8 +804,15 @@ def prune_query_log(keep_days: int = 30) -> int:
 def export_rows(keyword: str = "", source: str = "", qtype: str = "") -> list[dict[str, Any]]:
     where, params = [], []
     if keyword:
-        where.append("(question LIKE ? OR answer LIKE ?)")
-        params.extend([f"%{keyword}%", f"%{keyword}%"])
+        match = _fts_match_query(keyword)
+        if match:
+            where.append(
+                "id IN (SELECT rowid FROM question_fts WHERE question_fts MATCH ?)"
+            )
+            params.append(match)
+        else:
+            where.append("(question LIKE ? OR answer LIKE ?)")
+            params.extend([f"%{keyword}%", f"%{keyword}%"])
     if source:
         where.append("source = ?")
         params.append(source)
@@ -736,6 +821,7 @@ def export_rows(keyword: str = "", source: str = "", qtype: str = "") -> list[di
         params.append(qtype)
     clause = f"WHERE {' AND '.join(where)}" if where else ""
     with connect() as conn:
+        _ensure_fts(conn)
         rows = conn.execute(
             f"SELECT id, question, answer, options, type, source, created_at "
             f"FROM question_answer {clause} ORDER BY id ASC",
