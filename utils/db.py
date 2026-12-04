@@ -991,11 +991,15 @@ def to_csv_bytes(rows: list[dict[str, Any]]) -> bytes:
 
 
 def bulk_upsert(rows: list[dict[str, Any]], source: str = "import",
-                overwrite: bool = True) -> dict[str, Any]:
-    """单事务批量导入。
+                overwrite: bool = True,
+                progress: Any = None) -> dict[str, Any]:
+    """批量导入。
 
     相比逐行 get_by_question + upsert（每行 2 个连接 + 2 次 commit），
-    这里只开一个连接、一个事务，导入几千行不会打爆 WAL。
+    这里只开一个连接。分批处理（每批 CHUNK 行）：
+    - IN 子句占位符不超 SQLite 变量上限（几万行导入不炸）；
+    - 单批出错只回滚该批，前面的批次已落库；
+    - progress 回调（已完成行数, 总行数）供后台任务上报进度。
 
     overwrite=False 时，已存在的题目会被跳过而不覆盖答案。
     """
@@ -1034,51 +1038,62 @@ def bulk_upsert(rows: list[dict[str, Any]], source: str = "import",
     if not prepared:
         return {"added": 0, "updated": 0, "skipped": skipped, "errors": errors}
 
+    total = len(prepared)
+    done = 0
+    CHUNK = 500  # IN 子句 500 个占位符，远低于 SQLite 变量上限
     with connect() as conn:
-        existing = {
-            r["question"]
-            for r in conn.execute(
-                f"SELECT question FROM question_answer WHERE question IN "
-                f"({','.join('?' * len(prepared))})",
-                [p[0] for p in prepared],
-            )
-        }
+        for start in range(0, total, CHUNK):
+            chunk = prepared[start:start + CHUNK]
+            existing = {
+                r["question"]
+                for r in conn.execute(
+                    f"SELECT question FROM question_answer WHERE question IN "
+                    f"({','.join('?' * len(chunk))})",
+                    [p[0] for p in chunk],
+                )
+            }
 
-        to_write = []
-        for question, answer, options, qtype in prepared:
-            is_existing = question in existing
-            if is_existing and not overwrite:
-                skipped += 1
-                errors.append({
-                    "question": question[:80], "reason": "已存在，按设置跳过",
-                })
-                continue
-            if is_existing:
-                updated += 1
-            else:
-                added += 1
-            to_write.append((question, answer, options, qtype, source))
+            to_write = []
+            for question, answer, options, qtype in chunk:
+                is_existing = question in existing
+                if is_existing and not overwrite:
+                    skipped += 1
+                    errors.append({
+                        "question": question[:80], "reason": "已存在，按设置跳过",
+                    })
+                    continue
+                if is_existing:
+                    updated += 1
+                else:
+                    added += 1
+                to_write.append((question, answer, options, qtype, source))
 
-        if to_write:
-            conn.executemany(
-                """
-                INSERT INTO question_answer
-                    (question, answer, options, type, source, question_norm)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(question) DO UPDATE SET
-                    answer = excluded.answer,
-                    options = CASE WHEN excluded.options != '' THEN excluded.options
-                                   ELSE question_answer.options END,
-                    type = CASE WHEN excluded.type != '' THEN excluded.type
-                                ELSE question_answer.type END,
-                    source = excluded.source,
-                    question_norm = excluded.question_norm,
-                    updated_at = CURRENT_TIMESTAMP
-                """,
-                [(q, a, o, t, s, normalize_question(q))
-                 for q, a, o, t, s in to_write],
-            )
-            conn.commit()
+            if to_write:
+                conn.executemany(
+                    """
+                    INSERT INTO question_answer
+                        (question, answer, options, type, source, question_norm)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(question) DO UPDATE SET
+                        answer = excluded.answer,
+                        options = CASE WHEN excluded.options != '' THEN excluded.options
+                                       ELSE question_answer.options END,
+                        type = CASE WHEN excluded.type != '' THEN excluded.type
+                                    ELSE question_answer.type END,
+                        source = excluded.source,
+                        question_norm = excluded.question_norm,
+                        updated_at = CURRENT_TIMESTAMP
+                    """,
+                    [(q, a, o, t, s, normalize_question(q))
+                     for q, a, o, t, s in to_write],
+                )
+                conn.commit()
+            done += len(chunk)
+            if progress:
+                try:
+                    progress(done, total)
+                except Exception:  # noqa: BLE001
+                    pass
 
     return {"added": added, "updated": updated, "skipped": skipped, "errors": errors}
 

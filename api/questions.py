@@ -327,7 +327,11 @@ def questions_import_preview():
 
 @bp.route("/import/commit", methods=["POST"])
 def questions_import_commit():
-    """提交导入。overwrite=False 时已存在的题目会被跳过。"""
+    """提交导入。overwrite=False 时已存在的题目会被跳过。
+
+    大文件走后台：?async=1 或 items 超过阈值时返回 job_id，
+    前端轮询 /api/jobs/<id>。小文件保持同步返回（省一次轮询）。
+    """
     body = json_body()
     items = body.get("items")
     if not isinstance(items, list):
@@ -336,19 +340,43 @@ def questions_import_commit():
         return fail("没有可导入的数据")
 
     cleaned = [importer.strip_internal(i) for i in items if isinstance(i, dict)]
-    try:
-        result = db.bulk_upsert(
-            cleaned,
-            source=str(body.get("source") or "import"),
-            overwrite=bool(body.get("overwrite", True)),
+    source = str(body.get("source") or "import")
+    overwrite = bool(body.get("overwrite", True))
+    dry_run = bool(body.get("dry_run"))
+
+    # dry_run 与小批量保持同步（快、且前端旧逻辑直接可用）；
+    # 大批量或显式 async=1 走后台任务
+    from utils import jobs
+    want_async = bool(body.get("async")) or (
+        len(cleaned) >= jobs.ASYNC_THRESHOLD and not dry_run
+    )
+    if want_async:
+        job_id = jobs.submit(
+            lambda progress: db.bulk_upsert(
+                cleaned, source=source, overwrite=overwrite, progress=progress),
+            total_hint=len(cleaned),
         )
+        return ok({"job_id": job_id, "async": True, "total": len(cleaned)})
+
+    try:
+        result = db.bulk_upsert(cleaned, source=source, overwrite=overwrite)
     except Exception as exc:  # noqa: BLE001
         print(f"[IMPORT] 失败: {exc}\n{traceback.format_exc()}")
         return fail(f"导入失败: {exc}", 500)
 
-    if body.get("dry_run"):
+    if dry_run:
         return ok({**result, "dry_run": True})
     return ok(result)
+
+
+@bp.route("/jobs/<job_id>", methods=["GET"])
+def job_status(job_id: str):
+    """后台任务进度查询（导入等）。"""
+    from utils import jobs
+    job = jobs.get(job_id)
+    if job is None:
+        return fail("任务不存在或已过期", 404)
+    return ok(job)
 
 
 @bp.route("/normalize-types", methods=["POST"])

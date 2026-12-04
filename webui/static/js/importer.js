@@ -426,7 +426,12 @@
           method: 'POST',
           body: { items: valid, source: state.source, overwrite: state.overwrite },
         });
-        renderResult(result);
+        // 大批量导入走后台任务：轮询进度直到完成，再渲染结果
+        let final = result;
+        if (result && result.async && result.job_id) {
+          final = await pollJob(result.job_id, result.total);
+        }
+        renderResult(final);
         goStep(4);
         // 刷新题库与筛选项
         if (OCS.questions) {
@@ -438,6 +443,23 @@
         toast('导入失败：' + error.message, 'err');
       }
     });
+  }
+
+  /* 轮询后台导入任务，进度实时刷在按钮上 */
+  async function pollJob(jobId, total) {
+    const button = $('commit-btn');
+    for (;;) {
+      const job = await api('/api/questions/jobs/' + jobId);
+      if (job.status === 'done') return job.result;
+      if (job.status === 'error') {
+        throw new Error(job.error || '后台导入失败');
+      }
+      if (button && job.total) {
+        const pct = Math.min(100, Math.round((job.done / job.total) * 100));
+        button.textContent = `导入中 ${pct}%（${job.done}/${job.total}）`;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
   }
 
   function renderResult(result) {
