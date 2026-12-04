@@ -1,0 +1,169 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #0d0f14;
+    color: #e8ebf2;
+    position: relative;
+  }
+
+  /* 背景：柔和光晕 + 网格 */
+  .glow-a {
+    position: absolute; width: 760px; height: 760px;
+    left: -260px; top: -340px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(91,140,255,.28) 0%, rgba(91,140,255,0) 68%);
+  }
+  .glow-b {
+    position: absolute; width: 620px; height: 620px;
+    right: -220px; bottom: -300px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(167,139,250,.22) 0%, rgba(167,139,250,0) 70%);
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(42,49,67,.55) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(42,49,67,.55) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(ellipse 78% 70% at 50% 45%, #000 35%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 78% 70% at 50% 45%, #000 35%, transparent 100%);
+  }
+
+  .wrap { position: relative; padding: 58px 72px; height: 100%; display: flex; flex-direction: column; }
+
+  /* 品牌行 */
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .mark {
+    width: 56px; height: 56px; border-radius: 14px;
+    background: linear-gradient(145deg, #5b8cff, #7c5cff);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 28px rgba(91,140,255,.42), inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  .mark svg { width: 30px; height: 30px; }
+  .wordmark { font-size: 31px; font-weight: 750; letter-spacing: -.6px; }
+  .wordmark .harbor { color: #8fb0ff; }
+  .kicker {
+    margin-top: 9px; font-size: 13.5px; color: #6b7489;
+    letter-spacing: .18em; text-transform: uppercase; font-weight: 600;
+  }
+
+  /* 主标题 */
+  .headline {
+    margin-top: 42px; font-size: 43px; font-weight: 760;
+    line-height: 1.28; letter-spacing: -.9px;
+  }
+  .headline .accent {
+    background: linear-gradient(100deg, #8fb0ff, #b9a4ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sub {
+    margin-top: 17px; font-size: 18px; line-height: 1.72;
+    color: #9aa3b8; max-width: 780px;
+  }
+
+  /* 三级兜底流程 */
+  .flow {
+    margin-top: auto; display: flex; align-items: center; gap: 12px;
+    padding-bottom: 6px;
+  }
+  .node {
+    flex: 1; border-radius: 12px; padding: 15px 18px 16px;
+    background: rgba(24,28,39,.86);
+    border: 1px solid #2a3143;
+    position: relative;
+  }
+  .node .idx {
+    font-size: 11px; font-weight: 700; letter-spacing: .1em;
+    color: #6b7489; font-family: ui-monospace, Menlo, monospace;
+  }
+  .node .name { margin-top: 7px; font-size: 16.5px; font-weight: 650; }
+  .node .desc { margin-top: 5px; font-size: 12.5px; color: #7b8499; }
+  .node.hit { border-color: rgba(52,201,138,.45); background: rgba(52,201,138,.07); }
+  .node.hit .name { color: #7fe0b4; }
+  .node.hit .idx { color: #34c98a; }
+  .node.hit::after {
+    content: ""; position: absolute; right: 14px; top: 15px;
+    width: 7px; height: 7px; border-radius: 50%; background: #34c98a;
+    box-shadow: 0 0 0 4px rgba(52,201,138,.16);
+  }
+  .arrow { color: #3a4256; font-size: 19px; flex: 0 0 auto; }
+
+  .foot {
+    margin-top: 26px; display: flex; gap: 26px; align-items: center;
+    font-size: 12.5px; color: #6b7489;
+    font-family: ui-monospace, Menlo, monospace;
+  }
+  .foot span { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; background: #3a4256; }
+</style>
+</head>
+<body>
+  <div class="glow-a"></div>
+  <div class="glow-b"></div>
+  <div class="grid"></div>
+
+  <div class="wrap">
+    <div class="brand">
+      <div class="mark">
+        <!-- 灯塔 + 层级：题库港湾 -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2.6v3.1"/>
+          <path d="M8.4 9.2h7.2l1.3 11.2H7.1L8.4 9.2Z"/>
+          <path d="M9.1 12.9h5.8"/>
+          <path d="M10.2 5.7h3.6l1 3.5H9.2l1-3.5Z"/>
+          <path d="M5.4 9.6 3 7.4M18.6 9.6l2.4-2.2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="wordmark">Quiz<span class="harbor">Harbor</span></div>
+        <div class="kicker">Local-first AI question bank</div>
+      </div>
+    </div>
+
+    <div class="headline">
+      本地优先的 AI 题库服务<br>
+      <span class="accent">缓存 → 外部题库 → 大模型</span>
+    </div>
+
+    <div class="sub">
+      为 OCS 提供答案。三级兜底，任一层命中都会落库 —— 重复的题不再花 token，
+      题库越用越厚。自带 WebUI 管理台。
+    </div>
+
+    <div class="flow">
+      <div class="node hit">
+        <div class="idx">01</div>
+        <div class="name">本地缓存</div>
+        <div class="desc">毫秒级命中，免费</div>
+      </div>
+      <div class="arrow">›</div>
+      <div class="node">
+        <div class="idx">02</div>
+        <div class="name">外部题库</div>
+        <div class="desc">命中即落库</div>
+      </div>
+      <div class="arrow">›</div>
+      <div class="node">
+        <div class="idx">03</div>
+        <div class="name">大模型兜底</div>
+        <div class="desc">任意 OpenAI 兼容接口</div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <span>Python · Flask</span>
+      <span class="dot"></span>
+      <span>SQLite · WAL</span>
+      <span class="dot"></span>
+      <span>Docker / waitress</span>
+      <span class="dot"></span>
+      <span>MIT License</span>
+    </div>
+  </div>
+</body>
+</html>

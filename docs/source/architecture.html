@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 720px; overflow: hidden; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background: #0d0f14; color: #e8ebf2; padding: 40px 48px;
+  }
+  .title { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
+  .title .dim { color: #6b7489; font-weight: 500; margin-left: 10px; font-size: 13.5px; }
+
+  .row { display: flex; align-items: center; gap: 16px; margin-top: 26px; height: 566px; }
+
+  .box { border-radius: 12px; border: 1px solid #2a3143; background: #181c27; padding: 16px 18px; }
+  .tag { font-size: 10.5px; letter-spacing: .12em; font-weight: 700; }
+  .n { margin-top: 7px; font-size: 15.5px; font-weight: 650; }
+  .d { margin-top: 5px; font-size: 11.5px; color: #7b8499; line-height: 1.6; }
+
+  .ocs { flex: 0 0 168px; border-color: rgba(91,140,255,.4); background: rgba(91,140,255,.07); }
+  .ocs .tag { color: #8fb0ff; }
+
+  .arrow { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .arrow .lab { font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: #6b7489; }
+  .arrow svg { width: 34px; height: 12px; }
+
+  /* 中间服务 */
+  .svc {
+    flex: 1 1 auto; align-self: stretch;
+    border-radius: 16px; border: 1px solid #2a3143;
+    background: linear-gradient(180deg, #141821, #11141c);
+    padding: 20px 22px; display: flex; flex-direction: column;
+  }
+  .svc-head { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid #232939; }
+  .svc-badge { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(145deg, #5b8cff, #7c5cff);
+    display: flex; align-items: center; justify-content: center; }
+  .svc-badge svg { width: 17px; height: 17px; }
+  .svc-name { font-size: 14.5px; font-weight: 650; }
+  .svc-path { margin-left: auto; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: #6b7489; }
+
+  .layer { margin-top: 11px; border-radius: 10px; border: 1px solid #232939; background: #181c27;
+    padding: 12px 15px; display: flex; align-items: center; gap: 12px; }
+  .layer .num { flex: 0 0 auto; width: 25px; height: 25px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; font-weight: 700; }
+  .layer .body { flex: 1; min-width: 0; }
+  .layer .nm { font-size: 14px; font-weight: 650; }
+  .layer .ds { margin-top: 2px; font-size: 11px; color: #7b8499; }
+  .layer .lat { flex: 0 0 auto; font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; padding: 3px 8px; border-radius: 6px; }
+  .l1 { border-color: rgba(52,201,138,.42); background: rgba(52,201,138,.06); }
+  .l1 .num { background: rgba(52,201,138,.16); color: #7fe0b4; }
+  .l1 .lat { background: rgba(52,201,138,.14); color: #7fe0b4; }
+  .l2 .num { background: rgba(240,180,41,.14); color: #f0b429; }
+  .l2 .lat { background: rgba(240,180,41,.12); color: #f0b429; }
+  .l3 .num { background: rgba(167,139,250,.15); color: #b9a4ff; }
+  .l3 .lat { background: rgba(167,139,250,.12); color: #b9a4ff; }
+
+  .writeback { margin-top: 11px; border-radius: 10px; border: 1px dashed #3a4256;
+    background: rgba(91,140,255,.05); padding: 11px 15px;
+    display: flex; align-items: center; gap: 9px; font-size: 12px; color: #9aa3b8; }
+  .writeback .ic { color: #5b8cff; font-size: 15px; }
+  .foot { margin-top: auto; padding-top: 12px; font-family: ui-monospace, Menlo, monospace;
+    font-size: 10.5px; color: #4d5568; }
+
+  /* 右侧存储 */
+  .store { flex: 0 0 300px; border-color: rgba(52,201,138,.3); background: rgba(52,201,138,.05); }
+  .store .tag { color: #7fe0b4; }
+  .store ul { margin-top: 9px; list-style: none; }
+  .store li { font-size: 11px; color: #9aa3b8; padding: 3px 0; font-family: ui-monospace, Menlo, monospace; }
+  .store li::before { content: "· "; color: #34c98a; }
+</style>
+</head>
+<body>
+  <div class="title">查询链路 <span class="dim">一次答题请求的完整路径</span></div>
+
+  <div class="row">
+    <div class="box ocs">
+      <div class="tag">CLIENT</div>
+      <div class="n">OCS 脚本</div>
+      <div class="d">只配一个地址<br>answerWrapper</div>
+    </div>
+
+    <div class="arrow">
+      <span class="lab">query</span>
+      <svg viewBox="0 0 34 12"><path d="M0 6h28M22 1l6 5-6 5" fill="none" stroke="#5b8cff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+
+    <div class="svc">
+      <div class="svc-head">
+        <div class="svc-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.6v3.1"/><path d="M8.4 9.2h7.2l1.3 11.2H7.1L8.4 9.2Z"/>
+            <path d="M9.1 12.9h5.8"/><path d="M10.2 5.7h3.6l1 3.5H9.2l1-3.5Z"/>
+          </svg>
+        </div>
+        <div class="svc-name">QuizHarbor</div>
+        <div class="svc-path">/api/query</div>
+      </div>
+
+      <div class="layer l1">
+        <div class="num">1</div>
+        <div class="body">
+          <div class="nm">本地缓存</div>
+          <div class="ds">归一化题干精确匹配 SQLite</div>
+        </div>
+        <div class="lat">~1ms</div>
+      </div>
+
+      <div class="layer l2">
+        <div class="num">2</div>
+        <div class="body">
+          <div class="nm">外部题库</div>
+          <div class="ds">可配多个，按顺序试，适配器归一响应</div>
+        </div>
+        <div class="lat">~1s</div>
+      </div>
+
+      <div class="layer l3">
+        <div class="num">3</div>
+        <div class="body">
+          <div class="nm">大模型兜底</div>
+          <div class="ds">任意 OpenAI 兼容接口，支持多模态图片题</div>
+        </div>
+        <div class="lat">~3s</div>
+      </div>
+
+      <div class="writeback">
+        <span class="ic">↺</span>
+        <span>任一层命中 → 答案写回本地库 → 下次同题直接命中</span>
+      </div>
+
+      <div class="foot">答不上来时返回 code=0，OCS 界面显示原因</div>
+    </div>
+
+    <div class="arrow">
+      <span class="lab">read / write</span>
+      <svg viewBox="0 0 34 24">
+        <path d="M0 6h28M22 1l6 5-6 5" fill="none" stroke="#34c98a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M28 18H0M6 13l-6 5 6 5" fill="none" stroke="#34c98a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3"/>
+      </svg>
+    </div>
+
+    <div class="box store">
+      <div class="tag">STORE</div>
+      <div class="n">SQLite · WAL</div>
+      <div class="d">题库与配置分离，容器重建不丢数据</div>
+      <ul>
+        <li>question_norm 归一化索引</li>
+        <li>source 优先级 manual &gt; import &gt; ai</li>
+        <li>WAL 模式，并发读不阻塞写</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>
