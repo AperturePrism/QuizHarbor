@@ -540,3 +540,20 @@ select { cursor: pointer; }
   flex: 1;
   margin: 0;
 }
+
+/* ---------- 备份列表 ---------- */
+.backup-list { display: flex; flex-direction: column; gap: 8px; }
+.backup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.backup-item .b-name { font-size: 12.5px; color: var(--text); }
+.backup-item .b-meta { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
+.backup-item .b-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.backup-item .mono { font-family: var(--mono); }

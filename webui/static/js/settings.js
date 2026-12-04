@@ -9,7 +9,7 @@
 
   const TEXT_FIELDS = [
     'base_url', 'model', 'temperature', 'max_tokens', 'timeout', 'max_retries',
-    'host', 'port', 'import_separator', 'import_max_bytes',
+    'host', 'port', 'import_separator', 'import_max_bytes', 'rate_limit',
     'ocs_bank_name', 'ocs_homepage', 'ocs_public_url',
   ];
   const SECRET_FIELDS = ['api_key', 'admin_token'];
@@ -72,6 +72,104 @@
     await loadMaintenance();
     // 外部题库兜底面板
     if (OCS.upstream) OCS.upstream.load();
+    // 备份面板
+    loadBackups();
+  }
+
+  /* ---------------- 备份与恢复 ---------------- */
+
+  async function loadBackups() {
+    const wrap = $('backup-list');
+    if (!wrap) return;
+    try {
+      const data = await api('/api/backups');
+      renderBackupList(data.backups || []);
+    } catch (error) {
+      wrap.innerHTML = '';
+      wrap.append(el('div', { class: 'empty-state', style: 'padding:18px' }, [
+        el('div', { class: 'hint', text: '备份列表加载失败：' + error.message }),
+      ]));
+    }
+  }
+
+  function renderBackupList(items) {
+    const wrap = $('backup-list');
+    wrap.innerHTML = '';
+    if (!items.length) {
+      wrap.append(el('div', { class: 'empty-state', style: 'padding:18px' }, [
+        el('div', { class: 'hint', text: '还没有备份。点右上角「立即备份」创建第一份。' }),
+      ]));
+      return;
+    }
+    items.forEach((item) => {
+      wrap.append(el('div', { class: 'backup-item' }, [
+        el('div', { class: 'b-info' }, [
+          el('div', { class: 'b-name mono', text: item.name }),
+          el('div', { class: 'b-meta', text:
+            `${fmtSize(item.size)} · ${fmtDateTime(item.created_at)}` }),
+        ]),
+        el('div', { class: 'b-actions' }, [
+          el('button', {
+            class: 'btn mini ghost', text: '下载',
+            onclick: () => downloadBackup(item.name),
+          }),
+          el('button', {
+            class: 'btn mini danger', text: '恢复',
+            onclick: () => restoreBackup(item),
+          }),
+        ]),
+      ]));
+    });
+  }
+
+  function fmtSize(bytes) {
+    if (!bytes && bytes !== 0) return '—';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
+  }
+
+  function fmtDateTime(iso) {
+    if (!iso) return '';
+    return iso.replace('T', ' ');
+  }
+
+  function downloadBackup(name) {
+    // 带 token 的下载链接（fetch blob 也行，直接 a[download] 最简单）
+    const a = document.createElement('a');
+    a.href = `/api/backups/${encodeURIComponent(name)}?token=${encodeURIComponent(OCS.core.getToken())}`;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+
+  async function restoreBackup(item) {
+    const okToGo = await confirmAction(
+      `确认用这份备份覆盖当前题库？`,
+      `${item.name}（${fmtSize(item.size)}）。当前数据会先自动备份一份，恢复需重启服务生效。`,
+    );
+    if (!okToGo) return;
+    try {
+      await api(`/api/backups/${encodeURIComponent(item.name)}/restore`, { method: 'POST' });
+      toast('已恢复，重启服务后生效', 'ok');
+      loadBackups();
+    } catch (error) {
+      toast('恢复失败：' + error.message, 'err');
+    }
+  }
+
+  async function createBackup() {
+    const button = $('backup-create');
+    await withBusy(button, async () => {
+      try {
+        await api('/api/backups', { method: 'POST' });
+        toast('备份完成', 'ok');
+        loadBackups();
+      } catch (error) {
+        toast('备份失败：' + error.message, 'err');
+      }
+    });
   }
 
   async function loadMaintenance() {
@@ -247,6 +345,9 @@
 
     const normalizeRefresh = $('s-normalize-refresh');
     if (normalizeRefresh) normalizeRefresh.addEventListener('click', loadMaintenance);
+
+    const backupBtn = $('backup-create');
+    if (backupBtn) backupBtn.addEventListener('click', createBackup);
   }
 
   OCS.settings = { init, load, testUpstream };

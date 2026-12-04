@@ -581,6 +581,24 @@
               <div><span>给 /api/query 也加 token 校验</span>
                 <small id="s-protect-note"></small></div>
             </label>
+            <label class="field"><span>查询限流（次/分钟）</span>
+              <input id="s-rate_limit" class="input" type="number" min="0" placeholder="0">
+              <small>0 = 不限。公网部署建议 60，超限返回 429。</small></label>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>备份与恢复</h2>
+            <div class="actions">
+              <button class="btn" id="backup-create">立即备份</button>
+            </div>
+          </div>
+          <div class="muted" style="font-size:12.5px;margin-bottom:10px">
+            服务启动时与每天各自动备份一次，保留最近 10 份。恢复会先自动备份当前库，重启服务后生效。
+          </div>
+          <div id="backup-list" class="backup-list">
+            <div class="skeleton" style="height:56px"></div>
           </div>
         </div>
 
