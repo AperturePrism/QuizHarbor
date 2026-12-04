@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCS 题库管理台</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/base.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/layout.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/components.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/tables.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/dashboard.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/wizard.css?v={{ version }}">
+</head>
+<body>
+
+<!-- ==================== 登录门 ==================== -->
+<div id="login-gate" class="gate hidden">
+  <form class="gate-card" id="login-form">
+    <div class="brand-row">
+      <span class="logo">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C7.6 3 4 4.3 4 6s3.6 3 8 3 8-1.3 8-3-3.6-3-8-3zm0 18c-4.4 0-8-1.3-8-3v-3c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3zm0-6c-4.4 0-8-1.3-8-3V9c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3z"/></svg>
+      </span>
+      <h1 style="font-size:17px">OCS 题库管理台</h1>
+    </div>
+    <p class="muted" style="margin:0">该实例已启用访问控制，请输入 admin_token。</p>
+    <input type="password" id="login-token" placeholder="admin_token" autocomplete="current-password" required>
+    <button class="btn primary" type="submit">进入</button>
+    <p class="gate-error" id="login-error"></p>
+  </form>
+</div>
+
+<!-- ==================== 主体 ==================== -->
+<div id="app" class="hidden">
+<div class="shell">
+
+  <!-- ---------- 侧边栏 ---------- -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="logo">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C7.6 3 4 4.3 4 6s3.6 3 8 3 8-1.3 8-3-3.6-3-8-3zm0 18c-4.4 0-8-1.3-8-3v-3c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3zm0-6c-4.4 0-8-1.3-8-3V9c0 1.7 3.6 3 8 3s8-1.3 8-3v3c0 1.7-3.6 3-8 3z"/></svg>
+      </span>
+      <div class="brand-text">
+        <strong>OCS 题库</strong>
+        <span>self-hosted</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="dashboard">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
+        <span>概览</span>
+      </button>
+      <button class="nav-item" data-view="questions">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h18v2H3v-2z"/></svg>
+        <span>题库</span>
+        <span class="count" id="nav-count-questions">—</span>
+      </button>
+      <button class="nav-item" data-view="import">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 18h14v2H5v-2z"/></svg>
+        <span>导入 / 导出</span>
+      </button>
+
+      <div class="nav-group-label">OCS</div>
+      <button class="nav-item" data-view="ocs">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v6H5v2h2v3a5 5 0 0010 0v-3h2V8h-2V2h-2v6h-4V2H7zm3 8h4v3a2 2 0 11-4 0v-3z"/></svg>
+        <span>对接 OCS</span>
+      </button>
+      <button class="nav-item" data-view="playground">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 2v6L4 19a2 2 0 001.8 3h12.4A2 2 0 0020 19L15 8V2h-6zm2 2h2v5l4 10H7l4-10V4z"/></svg>
+        <span>测试台</span>
+      </button>
+
+      <div class="nav-group-label">系统</div>
+      <button class="nav-item" data-view="settings">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm9 4a7.9 7.9 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a8 8 0 00-2-1.2L16 3H8l-.5 2.6c-.7.3-1.4.7-2 1.2l-2.4-1-2 3.4 2 1.6a8.1 8.1 0 000 2.4l-2 1.6 2 3.4 2.4-1c.6.5 1.3.9 2 1.2L8 21h8l.5-2.6c.7-.3 1.4-.7 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>
+        <span>配置</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="status-line" id="status-upstream" title="上游模型">
+        <span class="status-dot"></span><span>加载中…</span>
+      </div>
+      <div class="status-line" id="status-auth" title="管理接口鉴权">
+        <span class="status-dot"></span><span>—</span>
+      </div>
+      <button class="btn ghost mini" id="logout-btn" style="margin-top:4px">退出登录</button>
+    </div>
+  </aside>
+
+  <!-- ---------- 主区域 ---------- -->
+  <div class="main">
+    <header class="topbar">
+      <button class="menu-toggle" id="menu-toggle" aria-label="菜单">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="17" height="17"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+      </button>
+      <div>
+        <h1 id="page-title">概览</h1>
+        <div class="sub hide-sm" id="page-sub">题库规模与最近动态</div>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn primary hidden" id="top-add">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+          新增题目
+        </button>
+        <button class="btn ghost icon" id="top-refresh" title="刷新">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M17.65 6.35A8 8 0 1019.73 14h-2.08A6 6 0 1112 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        </button>
+        <button class="btn ghost icon" id="theme-btn" title="切换主题">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M12 7a5 5 0 100 10 5 5 0 000-10zm0-5v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10l2.1 2.1m0-14.2l-2.1 2.1m-10 10l-2.1 2.1" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        </button>
+        <button class="btn ghost icon hide-sm" onclick="OCS.core.openModal('shortcut-modal')" title="快捷键 (?)">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 100 20 10 10 0 000-20z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- ============ 概览 ============ -->
+      <section class="view active" id="view-dashboard">
+        <div class="stats-grid" id="stat-cards"></div>
+        <div class="charts-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>近 14 天入库趋势</h2>
+              <div class="actions"><span class="faint">鼠标悬停查看具体日期</span></div>
+            </div>
+            <div id="chart-daily"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>题型分布</h2></div>
+            <div class="donut-wrap">
+              <div id="chart-donut"></div>
+              <div class="legend" id="chart-legend"></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel flush">
+          <div class="panel-head">
+            <h2>最近入库</h2>
+            <div class="actions">
+              <button class="btn ghost mini" onclick="OCS.dashboard.load()">刷新</button>
+            </div>
+          </div>
+          <div class="recent-list" id="recent-list"></div>
+        </div>
+      </section>
+
+      <!-- ============ 题库 ============ -->
+      <section class="view" id="view-questions">
+        <div class="panel">
+          <div class="panel-head wrap">
+            <div class="search-wrap">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 10-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 110-9 4.5 4.5 0 010 9z"/></svg>
+              <input id="q-keyword" class="input" placeholder="搜索题目或答案… (按 / 聚焦)" style="padding-left:30px">
+            </div>
+            <select id="q-type" class="input" style="width:auto;min-width:120px"><option value="">全部题型</option></select>
+            <select id="q-source" class="input" style="width:auto;min-width:118px"><option value="">全部来源</option></select>
+            <select id="q-order" class="input" style="width:auto;min-width:126px">
+              <option value="created_at DESC">最新在前</option>
+              <option value="created_at ASC">最早在前</option>
+              <option value="id DESC">ID 降序</option>
+              <option value="id ASC">ID 升序</option>
+              <option value="question ASC">题目 A→Z</option>
+              <option value="question DESC">题目 Z→A</option>
+            </select>
+            <button class="btn" id="q-search">搜索</button>
+            <button class="btn ghost" id="q-reset">重置</button>
+          </div>
+
+          <div class="panel-head wrap" style="margin-bottom:10px">
+            <div class="row wrap">
+              <button class="btn primary" id="q-add">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                新增
+              </button>
+              <span class="faint">导出：</span>
+              <button class="btn mini" id="q-export-json">JSON</button>
+              <button class="btn mini" id="q-export-csv">CSV</button>
+              <button class="btn mini" id="q-export-xlsx">Excel</button>
+            </div>
+            <span class="muted" id="q-count">—</span>
+          </div>
+
+          <div class="bulk-bar hidden" id="bulk-bar"></div>
+
+          <div class="table-wrap">
+            <table id="q-table">
+              <thead>
+                <tr>
+                  <th class="cb"><input type="checkbox" id="q-check-all"></th>
+                  <th>ID</th>
+                  <th class="sortable" data-key="question">题目 <span class="sort-ind">↕</span></th>
+                  <th class="sortable" data-key="answer">答案 <span class="sort-ind">↕</span></th>
+                  <th>选项</th>
+                  <th class="sortable" data-key="type">题型 <span class="sort-ind">↕</span></th>
+                  <th>来源</th>
+                  <th class="sortable" data-key="created_at">时间 <span class="sort-ind">↕</span></th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="q-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="pager">
+            <button class="btn ghost" id="page-prev">上一页</button>
+            <span id="page-numbers" class="row" style="gap:4px"></span>
+            <span class="info" id="page-info">—</span>
+            <button class="btn ghost" id="page-next">下一页</button>
+            <select class="input size-select" id="q-page-size" style="margin-left:8px">
+              <option value="20">20 / 页</option>
+              <option value="50">50 / 页</option>
+              <option value="100">100 / 页</option>
+              <option value="200">200 / 页</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 导入 / 导出 ============ -->
+      <section class="view" id="view-import">
+        <div class="panel">
+          <div class="steps" id="import-steps">
+            <div class="step active" data-step="1"><span class="num">1</span><span>选择文件</span></div>
+            <div class="step" data-step="2"><span class="num">2</span><span>预览与映射</span></div>
+            <div class="step" data-step="3"><span class="num">3</span><span>确认导入</span></div>
+            <div class="step" data-step="4"><span class="num">4</span><span>完成</span></div>
+          </div>
+
+          <!-- 步骤 1 -->
+          <div id="step-panel-1">
+            <div class="dropzone" id="dropzone">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 18h14v2H5v-2z"/></svg>
+              <div class="title">把 CSV 或 Excel 文件拖到这里</div>
+              <div class="hint">
+                或点击选择文件 · 支持 .csv / .tsv / .xlsx<br>
+                自动识别 UTF-8 / GBK 编码，中文不会乱码
+              </div>
+            </div>
+            <input type="file" id="import-file" accept=".csv,.tsv,.txt,.xlsx,.xlsm" hidden>
+            <div class="file-info hidden" id="file-info" style="margin-top:14px"></div>
+            <div id="import-loading" class="hidden" style="margin-top:14px">
+              <div class="row"><span class="spinner"></span><span class="muted">正在解析文件…</span></div>
+            </div>
+
+            <div class="notice info" style="margin-top:18px">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 100 20 10 10 0 000-20z"/></svg>
+              <div>
+                <strong>表格格式要求</strong>
+                <div style="margin-top:6px;line-height:1.8">
+                  第一行建议是表头，列名可以用中文或英文：<br>
+                  <code>题目</code>/<code>题干</code>/<code>question</code>、
+                  <code>答案</code>/<code>answer</code>、
+                  <code>选项</code>/<code>options</code>、
+                  <code>题型</code>/<code>type</code><br>
+                  多选题的多个答案用 <code>#</code> 或 <code>###</code> 连接，例如 <code>封装#继承#多态</code>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 步骤 2 -->
+          <div id="step-panel-2" class="hidden">
+            <div class="panel-head">
+              <h2>文件信息</h2>
+              <div class="actions">
+                <button class="btn ghost mini" id="back-to-step1">重新选择文件</button>
+              </div>
+            </div>
+            <div class="grid-3" id="import-meta" style="gap:0 18px"></div>
+            <div id="import-encoding-warn" class="hidden" style="margin-top:8px"></div>
+            <div id="import-sheet-picker" class="row hidden" style="margin:12px 0"></div>
+
+            <div class="panel-head" style="margin-top:22px">
+              <h2>列映射</h2>
+              <div class="desc">告诉系统每一列对应什么内容，带 <span style="color:var(--danger)">*</span> 的是必填</div>
+            </div>
+            <div class="map-grid" id="import-mapping"></div>
+            <div id="import-mapping-warn" class="notice danger hidden" style="margin-top:12px"></div>
+
+            <div class="panel-head" style="margin-top:24px">
+              <h2>数据预览</h2>
+              <div class="actions"><div class="stat-row" id="import-stats"></div></div>
+            </div>
+            <div class="table-wrap" style="max-height:420px">
+              <table class="preview-table">
+                <thead>
+                  <tr>
+                    <th>行</th><th>题目</th><th>答案</th><th>选项</th><th>题型</th><th>状态</th>
+                  </tr>
+                </thead>
+                <tbody id="import-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="row end" style="margin-top:18px">
+              <button class="btn primary" id="to-step3">下一步：确认导入</button>
+            </div>
+          </div>
+
+          <!-- 步骤 3 -->
+          <div id="step-panel-3" class="hidden">
+            <div class="panel-head"><h2>确认导入</h2></div>
+            <div id="import-confirm"></div>
+
+            <details class="advanced" style="margin-top:16px">
+              <summary>高级选项</summary>
+              <div class="body">
+                <label class="field checkbox">
+                  <input type="checkbox" id="import-overwrite" checked>
+                  <div>
+                    <span>覆盖已存在的题目</span>
+                    <small>取消勾选后，题库里已有的题目会被跳过，只新增不存在的。已存在题目的答案不会被改动。</small>
+                  </div>
+                </label>
+                <label class="field">
+                  <span>来源标记</span>
+                  <input class="input" id="import-source" value="import" placeholder="import">
+                  <small>写入题库时记录的来源，方便之后按来源筛选。</small>
+                </label>
+              </div>
+            </details>
+
+            <div class="row between" style="margin-top:18px">
+              <button class="btn ghost" id="back-to-step2">上一步</button>
+              <button class="btn primary" id="commit-btn">开始导入</button>
+            </div>
+          </div>
+
+          <!-- 步骤 4 -->
+          <div id="step-panel-4" class="hidden">
+            <div id="import-result"></div>
+            <div class="row center hidden" id="import-again" style="justify-content:center;margin-top:8px">
+              <button class="btn">再导入一个文件</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 查重与相似匹配 -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>查重 / 相似匹配</h2>
+            <div class="desc">输入一道题，看库里是否已有（含不同写法的同一题）</div>
+          </div>
+          <div class="row wrap" style="margin-bottom:14px">
+            <input class="input" id="dedupe-q" placeholder="粘贴题干，例如 【单选题】中国的首都是哪里？"
+                   style="flex:1;min-width:240px">
+            <button class="btn primary" id="dedupe-check">查找</button>
+            <button class="btn" id="dedupe-scan">全库查重</button>
+          </div>
+          <div id="dedupe-result"></div>
+        </div>
+      </section>
+
+      <!-- ============ 对接 OCS ============ -->
+      <section class="view" id="view-ocs">
+        <div id="ocs-url-warn" class="hidden"></div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>题库配置</h2>
+              <div class="actions">
+                <button class="btn ghost mini" id="ocs-reload">重新生成</button>
+                <button class="btn primary mini" id="ocs-copy-json">复制配置</button>
+              </div>
+            </div>
+
+            <h4 style="margin:0 0 8px">接入入口</h4>
+            <div class="variant-tabs">
+              <button class="mode-tab variant-tab" data-mode="lan">局域网</button>
+              <button class="mode-tab variant-tab" data-mode="public">域名</button>
+              <button class="mode-tab variant-tab" data-mode="both">两个都填</button>
+              <button class="mode-tab variant-tab" data-mode="auto">自动</button>
+            </div>
+            <div id="ocs-entries" style="margin-bottom:8px"></div>
+            <p class="faint" id="ocs-mode-note" style="margin:0 0 16px"></p>
+
+            <h4 style="margin:0 0 8px">配置变体</h4>
+            <div class="variant-tabs">
+              <button class="variant-tab active" data-variant="simple">标准</button>
+              <button class="variant-tab" data-variant="verbose">带错误提示</button>
+            </div>
+            <p class="faint" id="ocs-variant-note" style="margin:0 0 12px"></p>
+
+            <pre class="ocs-handler" id="ocs-json" style="max-height:320px"></pre>
+
+            <h4 style="margin:18px 0 8px">handler 逻辑</h4>
+            <pre class="ocs-handler" id="ocs-handler"></pre>
+
+            <h4 style="margin:18px 0 8px">协议字段说明</h4>
+            <div id="ocs-field-note"></div>
+
+            <div id="ocs-token-note" style="margin-top:14px"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>接入步骤</h2></div>
+            <ul class="checklist" id="ocs-checklist"></ul>
+
+            <h4 style="margin:20px 0 8px">查询地址</h4>
+            <div class="copy-row">
+              <input class="input mono" id="ocs-url" readonly>
+            </div>
+
+            <h4 style="margin:20px 0 8px">油猴 @connect（请求被拦时加）</h4>
+            <div class="copy-row">
+              <input class="input mono" id="ocs-connect" readonly>
+              <button class="btn mini" id="ocs-copy-connect">复制</button>
+            </div>
+            <p class="faint" style="margin-top:8px">
+              加到脚本头部元信息区，或者把脚本管理器的 <code>@connect</code> 模式设为宽松。
+              用官方「全域名通用版本」则不需要。
+            </p>
+
+            <h4 style="margin:20px 0 8px">脚本元信息片段</h4>
+            <pre class="ocs-handler" id="ocs-meta"></pre>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>链路自测</h2>
+            <div class="desc">模拟 OCS 脚本发一次请求，逐步展示结果，用于排障</div>
+          </div>
+          <div class="row wrap" style="margin-bottom:14px">
+            <input class="input" id="ocs-test-title" value="中华人民共和国的首都是哪里" style="flex:1;min-width:220px">
+            <select class="input" id="ocs-test-type" style="width:auto;min-width:130px">
+              <option value="completion">completion（填空）</option>
+              <option value="single">single（单选）</option>
+              <option value="multiple">multiple（多选）</option>
+              <option value="judgement">judgement（判断）</option>
+            </select>
+            <button class="btn primary" id="ocs-test-btn">开始自测</button>
+          </div>
+          <pre class="output" id="ocs-test-output" style="margin:0">点「开始自测」检查完整链路。</pre>
+        </div>
+      </section>
+
+      <!-- ============ 测试台 ============ -->
+      <section class="view" id="view-playground">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>查询测试</h2>
+              <div class="desc">走完整链路（缓存 → AI）</div>
+            </div>
+            <label class="field">
+              <span>题目</span>
+              <textarea id="t-title" rows="3" placeholder="中国的首都是__"></textarea>
+            </label>
+            <label class="field">
+              <span>选项（每行一个，和 OCS 发送格式一致）</span>
+              <textarea id="t-options" rows="3" placeholder="A.北京&#10;B.上海"></textarea>
+            </label>
+            <label class="field">
+              <span>题型</span>
+              <select id="t-type" class="input">
+                <option value="">自动判断</option>
+                <option value="single">single（单选）</option>
+                <option value="multiple">multiple（多选）</option>
+                <option value="judgement">judgement（判断）</option>
+                <option value="completion">completion（填空）</option>
+              </select>
+            </label>
+            <div class="row wrap" style="margin-bottom:10px">
+              <span class="faint">快速填示例：</span>
+              <button class="btn mini" data-example="single">单选</button>
+              <button class="btn mini" data-example="multiple">多选</button>
+              <button class="btn mini" data-example="judgement">判断</button>
+              <button class="btn mini" data-example="completion">填空</button>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="t-query">完整查询</button>
+              <button class="btn" id="t-ai">仅测 AI（不入库）</button>
+            </div>
+            <pre class="output" id="t-output">等待请求…</pre>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>说明</h2>
+            </div>
+            <div class="notice info" style="margin-bottom:14px">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 100 20 10 10 0 000-20z"/></svg>
+              <div>
+                <strong>完整查询</strong>：和 OCS 走完全一样的接口，优先查缓存，未命中才调 AI。
+                命中的答案会入库。<br><br>
+                <strong>仅测 AI</strong>：直接调上游模型，不查缓存也不写库。用来验证
+                base_url / api_key / model 是否配对了。
+              </div>
+            </div>
+
+            <div class="notice warn">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+              <div>
+                多选题的答案在这里会按配置的分隔符显示（默认 <code>#</code>）。
+                存储层固定用 <code>###</code>，接口层做转换。
+                加 <code>&amp;raw=1</code> 可以看原始存储格式。
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 配置 ============ -->
+      <section class="view" id="view-settings">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>AI 接口</h2>
+            <div class="actions">
+              <button class="btn" id="s-test-btn">测试连通性</button>
+              <button class="btn primary" id="s-save">保存</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Base URL</span>
+              <input id="s-base_url" class="input" placeholder="https://api.siliconflow.cn/v1">
+              <small>填到版本段即可（/v1、/v4 都行），程序自动补 /chat/completions</small>
+            </label>
+            <label class="field">
+              <span>模型</span>
+              <input id="s-model" class="input" placeholder="Qwen/QwQ-32B">
+            </label>
+            <label class="field">
+              <span>API Key</span>
+              <input id="s-api_key" class="input" type="password" placeholder="sk-...">
+              <small id="s-api_key-hint"></small>
+            </label>
+            <label class="field checkbox">
+              <input type="checkbox" id="s-native_params">
+              <div>
+                <span>发送厂商扩展参数</span>
+                <small>开启后附带 top_k / stop / response_format 等字段。
+                  硅基流动可开；OpenAI 官方、DeepSeek、多数中转会因为这些字段报 400，保持关闭。</small>
+              </div>
+            </label>
+            <label class="field"><span>temperature</span>
+              <input id="s-temperature" class="input" type="number" step="0.1" min="0" max="2"></label>
+            <label class="field"><span>max_tokens</span>
+              <input id="s-max_tokens" class="input" type="number" min="1"></label>
+            <label class="field"><span>超时（秒）</span>
+              <input id="s-timeout" class="input" type="number" min="1"></label>
+            <label class="field"><span>重试次数</span>
+              <input id="s-max_retries" class="input" type="number" min="1"></label>
+          </div>
+          <div class="row">
+            <span class="muted">解析后的上游地址：</span>
+            <code id="s-endpoint">—</code>
+          </div>
+          <pre class="output" id="s-test-output" style="display:none"></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>服务与安全</h2></div>
+          <div class="form-grid">
+            <label class="field"><span>监听地址</span>
+              <input id="s-host" class="input"><small>改后需重启进程生效</small></label>
+            <label class="field"><span>端口</span>
+              <input id="s-port" class="input" type="number"><small>改后需重启进程生效</small></label>
+            <label class="field">
+              <span>admin_token</span>
+              <input id="s-admin_token" class="input" type="password" placeholder="留空则不启用鉴权">
+              <small id="s-admin_token-hint"></small>
+            </label>
+            <label class="field checkbox">
+              <input type="checkbox" id="s-webui_enabled">
+              <div><span>启用 WebUI</span><small>关闭后管理台无法访问，接口仍然可用。</small></div>
+            </label>
+            <label class="field checkbox">
+              <input type="checkbox" id="s-cache_ai_answer">
+              <div><span>AI 答案自动入库</span>
+                <small>同题第二次查询直接命中缓存，不再消耗 token。</small></div>
+            </label>
+            <label class="field checkbox">
+              <input type="checkbox" id="s-ocs_protect_query">
+              <div><span>给 /api/query 也加 token 校验</span>
+                <small id="s-protect-note"></small></div>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>OCS 对接信息</h2>
+            <div class="desc">用于生成题库配置</div>
+          </div>
+          <div class="form-grid">
+            <label class="field"><span>题库名称</span>
+              <input id="s-ocs_bank_name" class="input" placeholder="OCS 题库（自建）">
+              <small>显示在 OCS 题库列表里的名字</small></label>
+            <label class="field"><span>题库主页（可选）</span>
+              <input id="s-ocs_homepage" class="input" placeholder="https://..."></label>
+            <label class="field">
+              <span>对外地址（可选）</span>
+              <input id="s-ocs_public_url" class="input" placeholder="http://192.168.1.100:5000">
+              <small>留空则按浏览器访问的地址自动推断。服务在 NAS 上时建议显式填局域网 IP。</small>
+            </label>
+            <label class="field">
+              <span>多选答案分隔符</span>
+              <input id="s-import_separator" class="input" placeholder="#">
+              <small>发给 OCS 时用这个符号连接多个答案，存储层固定用 ###</small>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>外部题库兜底</h2>
+            <div class="actions">
+              <button class="btn ghost mini" id="up-reload">刷新</button>
+              <button class="btn mini" id="up-test-btn">全部测试</button>
+              <button class="btn primary mini" id="up-save">保存设置</button>
+            </div>
+          </div>
+
+          <div class="notice info" style="margin-bottom:14px">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11 7h2v2h-2V7zm0 4h2v6h-2v-6zm1-9a10 10 0 100 20 10 10 0 000-20z"/></svg>
+            <div>
+              本地题库答不上来时，按下面的顺序依次去外部题库查，<strong>拿到的答案会存进本地库</strong>，
+              下次同样（或写法相近）的题直接命中，不必再问。
+              <div style="margin-top:6px" class="faint">
+                OCS 那边只配本地服务的地址即可，不用管这些题库。
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label class="field checkbox">
+              <input type="checkbox" id="up-enabled">
+              <div>
+                <span>启用外部题库兜底</span>
+                <small>关闭后本地未命中时直接调用 AI。</small>
+              </div>
+            </label>
+            <label class="field">
+              <span>超时（秒）</span>
+              <input id="up-timeout" class="input" type="number" min="1" max="60">
+              <small>单个题库的响应超时；超时自动跳到下一个</small>
+            </label>
+            <label class="field">
+              <span>言溪题库 token</span>
+              <input id="up-yanxi-token" class="input" type="password" placeholder="从官网获取">
+              <small id="up-yanxi-token-hint"></small>
+            </label>
+          </div>
+
+          <div class="panel-head" style="margin:6px 0 12px">
+            <h3>题库列表</h3>
+            <div class="actions">
+              <button class="btn primary mini" id="up-add">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                添加自定义题库
+              </button>
+            </div>
+          </div>
+
+          <div id="up-banks"></div>
+          <p class="faint" id="up-order" style="margin-top:6px"></p>
+
+          <div style="margin-top:16px">
+            <div class="faint" style="margin-bottom:8px">内置模板（点击快速添加）：</div>
+            <div class="row wrap" id="up-templates"></div>
+          </div>
+
+          <div class="row wrap" style="margin-top:18px">
+            <span class="faint nowrap">测试用题目：</span>
+            <input class="input" id="up-test-title" value="中华人民共和国的首都是哪里"
+                   style="flex:1;min-width:200px">
+          </div>
+          <pre class="output" id="up-test-output" style="display:none"></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>题库维护</h2>
+            <div class="actions">
+              <button class="btn ghost mini" id="s-normalize-refresh">重新检测</button>
+            </div>
+          </div>
+          <div id="s-normalize"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>危险操作</h2></div>
+          <div class="notice danger" style="margin-bottom:14px">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>
+            <div>
+              <strong>清空题库</strong>会永久删除全部题目，无法撤销。建议先用上方的导出功能备份。
+            </div>
+          </div>
+          <button class="btn danger" id="s-clear">清空整个题库</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ==================== 抽屉：题目详情 ==================== -->
+<div id="drawer" class="drawer hidden">
+  <div class="drawer-head">
+    <h3 id="drawer-title">题目详情</h3>
+    <button class="btn ghost icon" id="drawer-close">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4z"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+  <div class="drawer-foot">
+    <button class="btn ghost" id="drawer-close-2" onclick="OCS.questions.closeDetail()">关闭</button>
+    <button class="btn primary" id="drawer-edit" style="margin-left:auto">编辑此条</button>
+  </div>
+</div>
+
+<!-- ==================== 弹窗：编辑题目 ==================== -->
+<div id="edit-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="edit-title">新增题目</h3>
+      <button class="btn ghost icon" onclick="OCS.core.closeModal('edit-modal')">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4z"/></svg>
+      </button>
+    </div>
+    <label class="field">
+      <span>题目 *</span>
+      <textarea id="e-question" rows="3" placeholder="中国的首都是__"></textarea>
+    </label>
+    <label class="field">
+      <span>答案 *</span>
+      <textarea id="e-answer" rows="2" placeholder="北京"></textarea>
+      <small>多个答案（多选 / 多空）用 ### 连接，例如：封装###继承###多态</small>
+    </label>
+    <label class="field">
+      <span>选项</span>
+      <textarea id="e-options" rows="3" placeholder="A.北京&#10;B.上海&#10;C.广州"></textarea>
+      <small>每行一个选项，和 OCS 发送的格式一致</small>
+    </label>
+    <label class="field">
+      <span>题型</span>
+      <select id="e-type" class="input">
+        <option value="">未标注（由 AI 判断）</option>
+        <option value="单选">单选（single）</option>
+        <option value="多选">多选（multiple）</option>
+        <option value="判断">判断（judgement）</option>
+        <option value="填空">填空（completion）</option>
+      </select>
+    </label>
+    <div class="modal-foot">
+      <button class="btn ghost" id="edit-cancel">取消</button>
+      <button class="btn primary" id="edit-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 弹窗：快捷键 ==================== -->
+<div id="shortcut-modal" class="modal hidden">
+  <div class="modal-card" style="width:440px">
+    <div class="modal-head">
+      <h3>键盘快捷键</h3>
+      <button class="btn ghost icon" onclick="OCS.core.closeModal('shortcut-modal')">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4z"/></svg>
+      </button>
+    </div>
+    <dl class="kv" style="grid-template-columns:96px 1fr;row-gap:11px">
+      <dt><kbd>/</kbd></dt><dd>聚焦搜索框</dd>
+      <dt><kbd>n</kbd></dt><dd>新增题目</dd>
+      <dt><kbd>t</kbd></dt><dd>切换主题</dd>
+      <dt><kbd>?</kbd></dt><dd>显示本帮助</dd>
+      <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 / 抽屉</dd>
+      <dt><kbd>g</kbd> <kbd>d</kbd></dt><dd>跳到概览</dd>
+      <dt><kbd>g</kbd> <kbd>q</kbd></dt><dd>跳到题库</dd>
+      <dt><kbd>g</kbd> <kbd>i</kbd></dt><dd>跳到导入</dd>
+      <dt><kbd>g</kbd> <kbd>o</kbd></dt><dd>跳到对接 OCS</dd>
+      <dt><kbd>g</kbd> <kbd>s</kbd></dt><dd>跳到配置</dd>
+    </dl>
+    <p class="faint" style="margin-top:16px">双击题库里的答案可以直接修改。</p>
+  </div>
+</div>
+
+
+<!-- ==================== 弹窗：题库编辑 ==================== -->
+<div id="upstream-modal" class="modal hidden">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <h3 id="ub-title">添加自定义题库</h3>
+      <button class="btn ghost icon" onclick="OCS.core.closeModal('upstream-modal')">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="15" height="15"><path d="M19 6.4L17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4z"/></svg>
+      </button>
+    </div>
+
+    <div class="form-grid">
+      <label class="field">
+        <span>标识 id</span>
+        <input id="ub-id" class="input" placeholder="my-bank">
+        <small id="ub-id-hint"></small>
+      </label>
+      <label class="field">
+        <span>显示名称</span>
+        <input id="ub-name" class="input" placeholder="我的题库">
+      </label>
+      <label class="field" style="grid-column:1/-1">
+        <span>请求地址 *</span>
+        <input id="ub-url" class="input mono" placeholder="https://example.com/api/search">
+      </label>
+      <label class="field">
+        <span>请求方法</span>
+        <select id="ub-method" class="input">
+          <option value="post">POST（请求体传参）</option>
+          <option value="get">GET（URL 传参）</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>响应解析方式</span>
+        <select id="ub-adapter" class="input">
+          <option value="generic">generic — 自动找 answer/data/result 字段</option>
+          <option value="yanxi">yanxi — 言溪题库格式</option>
+          <option value="ocs">ocs — 本服务的 /api/query 格式</option>
+        </select>
+      </label>
+    </div>
+
+    <label class="field">
+      <span>请求头（JSON）</span>
+      <textarea id="ub-headers" rows="3" placeholder='{"Authorization": "Bearer xxx"}'></textarea>
+    </label>
+
+    <label class="field">
+      <span>请求体 / 查询参数（JSON）</span>
+      <textarea id="ub-body" rows="6"
+        placeholder='{"title": "{title}", "options": "{options}", "type": "{type}"}'></textarea>
+      <small>
+        可用占位符：
+        <span id="ub-placeholders" class="row" style="display:inline-flex;gap:4px;margin-top:4px"></span>
+      </small>
+    </label>
+
+    <label class="field checkbox">
+      <input type="checkbox" id="ub-enabled" checked>
+      <div><span>启用这个题库</span></div>
+    </label>
+
+    <div class="row wrap" style="margin:6px 0 0">
+      <span class="faint nowrap">试查题目：</span>
+      <input class="input" id="ub-test-title" value="中华人民共和国的首都是哪里"
+             style="flex:1;min-width:180px">
+      <select class="input" id="ub-test-type" style="width:auto;min-width:130px">
+        <option value="single">单选</option>
+        <option value="multiple">多选</option>
+        <option value="judgement">判断</option>
+        <option value="completion">填空</option>
+      </select>
+      <button class="btn" id="ub-test">用当前配置试查</button>
+    </div>
+
+    <pre class="output" id="ub-result" style="display:none"></pre>
+
+    <div class="modal-foot">
+      <button class="btn ghost" onclick="OCS.core.closeModal('upstream-modal')">取消</button>
+      <button class="btn primary" id="ub-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toast-stack"></div>
+
+<script defer src="/static/js/core.js?v={{ version }}"></script>
+<script defer src="/static/js/dashboard.js?v={{ version }}"></script>
+<script defer src="/static/js/questions.js?v={{ version }}"></script>
+<script defer src="/static/js/importer.js?v={{ version }}"></script>
+<script defer src="/static/js/dedupe.js?v={{ version }}"></script>
+<script defer src="/static/js/ocs.js?v={{ version }}"></script>
+<script defer src="/static/js/playground.js?v={{ version }}"></script>
+<script defer src="/static/js/upstream.js?v={{ version }}"></script>
+<script defer src="/static/js/settings.js?v={{ version }}"></script>
+<script defer src="/static/js/app.js?v={{ version }}"></script>
+</body>
+</html>

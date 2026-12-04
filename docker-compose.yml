@@ -1,0 +1,37 @@
+services:
+  ocs-question-bank:
+    build:
+      context: .
+      # Docker daemon 默认走代理，构建阶段容器拿不到出口网络；
+      # 用 host 网络让 pip 直连（宿主机可正常访问 pypi）。
+      network: host
+    image: ocs-question-bank:latest
+    container_name: ocs-question-bank
+    restart: unless-stopped
+    ports:
+      # 宿主机 5000 被 EasyBot 占用，这里映射到 5092（与 config.json 的 port 一致）。
+      # 反向代理指向宿主机的 5092 即可。
+      - "5092:5000"
+    volumes:
+      # 配置与数据库都放在数据卷，重建容器不丢数据。
+      # entrypoint 启动时会修正该目录属主，宿主机目录属主不影响运行。
+      - ./data:/data
+    environment:
+      TZ: Asia/Shanghai
+      # 敏感项走环境变量注入，优先级高于 /data/config.json。
+      # 不要在文件里写死 token —— 放到同目录的 .env（已被 .gitignore 排除），
+      # 或用 `OCS_ADMIN_TOKEN=xxx docker compose up -d` 传入。
+      OCS_ADMIN_TOKEN: "${OCS_ADMIN_TOKEN:-}"
+      OCS_DATA_DIR: "/data"
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/api/query?title=__health__', timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

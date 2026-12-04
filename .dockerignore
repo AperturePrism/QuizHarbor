@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+*.pyo
+.git/
+.gitignore
+
+# 数据与本地配置不进镜像（由 /data 卷提供）
+question_bank.db
+question_bank.db-wal
+question_bank.db-shm
+data/
+tools/
+
+*.log
+.venv/
+venv/
+.vscode/
+.idea/

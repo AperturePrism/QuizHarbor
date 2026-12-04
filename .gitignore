@@ -1,0 +1,36 @@
+# ---- 凭据与数据 ----
+# config.json 里有 api_key / admin_token / yanxi_token，绝不能进版本库。
+# 仓库里放模板 config.example.json，实际配置由部署时生成（或环境变量注入）。
+config.json
+data/
+
+# 题库数据库：本地运行数据，不进版本库
+question_bank.db
+question_bank.db-wal
+question_bank.db-shm
+*.db
+*.db-wal
+*.db-shm
+
+# 拉题/导入的中间产物
+pulled.jsonl
+pulled.jsonl.checkpoint
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.benchmarks/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
