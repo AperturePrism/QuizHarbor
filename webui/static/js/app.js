@@ -314,6 +314,17 @@
       showGate(message + '，请重新输入');
     });
 
+    // URL 带 ?token=xxx 时自动登录：方便「书签直达」场景，也方便
+    // 自动化截图 / 集成测试。登录后把 token 从地址栏抹掉，避免被
+    // 复制粘贴或历史记录泄漏。
+    const urlToken = new URLSearchParams(location.search).get('token');
+    if (urlToken) {
+      setToken(urlToken);
+      const clean = new URL(location.href);
+      clean.searchParams.delete('token');
+      history.replaceState(null, '', clean.pathname + clean.hash);
+    }
+
     if (!getToken()) {
       // 先用无需鉴权的 /api/auth 判断是否真的需要 token，
       // 避免拿受保护接口去试探、在控制台留下一堆 401

@@ -127,12 +127,12 @@
               <h2>近 14 天入库趋势</h2>
               <div class="actions"><span class="faint">鼠标悬停查看具体日期</span></div>
             </div>
-            <div id="chart-daily"></div>
+            <div id="chart-daily" class="chart-daily-box"></div>
           </div>
           <div class="panel">
             <div class="panel-head"><h2>题型分布</h2></div>
             <div class="donut-wrap">
-              <div id="chart-donut"></div>
+              <div id="chart-donut" class="donut-box"></div>
               <div class="legend" id="chart-legend"></div>
             </div>
           </div>
@@ -868,6 +868,7 @@
 
 <div class="toast-stack" id="toast-stack"></div>
 
+<script defer src="/static/vendor/chart.umd.min.js"></script>
 <script defer src="/static/js/core.js?v={{ version }}"></script>
 <script defer src="/static/js/dashboard.js?v={{ version }}"></script>
 <script defer src="/static/js/questions.js?v={{ version }}"></script>

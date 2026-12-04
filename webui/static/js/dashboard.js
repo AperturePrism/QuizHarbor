@@ -1,6 +1,7 @@
 /* ============================================================
    dashboard.js — 概览页：统计卡、柱状图、环形图、最近入库
-   图表用手写 SVG，不引第三方库（无构建步骤，且 NAS 可能断网）
+   图表用 vendored Chart.js（webui/static/vendor/chart.umd.min.js），
+   无构建步骤、不依赖外网 —— 断网的 NAS 也能渲染。
    ============================================================ */
 
 (function (OCS) {
@@ -8,19 +9,40 @@
 
   const { $, api, el, icon, escapeHtml, clip, fmtTime, fmtRelative, toast } = OCS.core;
 
-  const SOURCE_COLORS = {
-    ai: 'var(--accent)',
-    manual: 'var(--warn)',
-    import: 'var(--info)',
-    public: 'var(--ok)',
-  };
-  const TYPE_COLORS = ['var(--accent)', 'var(--ok)', 'var(--warn)', 'var(--info)', 'var(--danger)'];
-
-  function colorForSource(source) {
-    return SOURCE_COLORS[source] || 'var(--text-faint)';
+  /* Chart.js 不认 var(--xxx)，把 CSS 变量解析成实际色值。
+     读 getComputedStyle 一次缓存住，主题切换时（dataset.theme 变了）
+     下次 load() 自动重建图表并取新色。 */
+  let _palette = null;
+  let _paletteTheme = '';
+  function palette() {
+    const theme = document.documentElement.dataset.theme || '';
+    if (_palette && _paletteTheme === theme) return _palette;
+    const cs = getComputedStyle(document.documentElement);
+    const v = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
+    _palette = {
+      accent: v('--accent', '#5b8cff'),
+      ok: v('--ok', '#34c98a'),
+      warn: v('--warn', '#f0b429'),
+      info: v('--info', '#a78bfa'),
+      danger: v('--danger', '#ef5b6b'),
+      textFaint: v('--text-faint', '#6b7489'),
+      surface3: v('--surface-3', '#262c3d'),
+      text: v('--text', '#e8ebf2'),
+    };
+    _paletteTheme = theme;
+    return _palette;
   }
 
-  /* ---------------- 柱状图 ---------------- */
+  /* 活跃图表实例：load() 重建前统一销毁，防 canvas 复用报错与内存泄漏 */
+  const _charts = [];
+  function destroyCharts() {
+    while (_charts.length) {
+      const chart = _charts.pop();
+      try { chart.destroy(); } catch (_e) { /* 已销毁则忽略 */ }
+    }
+  }
+
+  /* ---------------- 柱状图（Chart.js） ---------------- */
 
   function renderBarChart(container, daily) {
     container.innerHTML = '';
@@ -31,87 +53,79 @@
       return;
     }
 
-    const W = 700, H = 190, PAD_L = 34, PAD_R = 10, PAD_T = 14, PAD_B = 26;
-    const innerW = W - PAD_L - PAD_R;
-    const innerH = H - PAD_T - PAD_B;
-    const maxValue = Math.max(1, ...daily.map((d) => d.count));
-    // 让 Y 轴刻度取整，读起来舒服
+    const c = palette();
+    const canvas = document.createElement('canvas');
+    canvas.style.width = '100%';
+    canvas.style.height = '190px';
+    container.append(canvas);
+
+    const counts = daily.map((d) => d.count);
+    const maxValue = Math.max(1, ...counts);
     const step = Math.max(1, Math.ceil(maxValue / 4));
-    const yMax = step * 4;
-    const slot = innerW / daily.length;
-    const barW = Math.max(4, Math.min(38, slot * 0.55));
 
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'bar-chart');
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    svg.setAttribute('preserveAspectRatio', 'none');
-
-    // 横向网格线 + Y 轴刻度
-    for (let i = 0; i <= 4; i += 1) {
-      const value = step * i;
-      const y = PAD_T + innerH - (value / yMax) * innerH;
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', PAD_L);
-      line.setAttribute('x2', W - PAD_R);
-      line.setAttribute('y1', y);
-      line.setAttribute('y2', y);
-      line.setAttribute('class', 'grid-line');
-      svg.append(line);
-
-      const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      label.setAttribute('x', PAD_L - 7);
-      label.setAttribute('y', y + 3.5);
-      label.setAttribute('class', 'axis-label');
-      label.setAttribute('text-anchor', 'end');
-      label.textContent = value;
-      svg.append(label);
-    }
-
-    daily.forEach((day, index) => {
-      const x = PAD_L + index * slot + (slot - barW) / 2;
-      const height = day.count === 0 ? 2 : (day.count / yMax) * innerH;
-      const y = PAD_T + innerH - height;
-
-      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      rect.setAttribute('x', x);
-      rect.setAttribute('y', y);
-      rect.setAttribute('width', barW);
-      rect.setAttribute('height', height);
-      rect.setAttribute('rx', 2.5);
-      rect.setAttribute('class', 'bar' + (day.count === 0 ? ' zero' : ''));
-      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      title.textContent = `${day.date}：${day.count} 条`;
-      rect.append(title);
-      svg.append(rect);
-
-      // 数值标在柱顶（只标非零且不太密的）
-      if (day.count > 0 && daily.length <= 20) {
-        const value = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        value.setAttribute('x', x + barW / 2);
-        value.setAttribute('y', y - 3);
-        value.setAttribute('class', 'bar-value');
-        value.textContent = day.count;
-        svg.append(value);
-      }
-
-      // X 轴日期：只显示首尾和稀疏的中间点，避免挤在一起
-      const showLabel = daily.length <= 8
-        || index === 0 || index === daily.length - 1 || index % Math.ceil(daily.length / 6) === 0;
-      if (showLabel) {
-        const dateLabel = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        dateLabel.setAttribute('x', x + barW / 2);
-        dateLabel.setAttribute('y', H - 8);
-        dateLabel.setAttribute('class', 'axis-label');
-        dateLabel.setAttribute('text-anchor', 'middle');
-        dateLabel.textContent = day.date.slice(5);
-        svg.append(dateLabel);
-      }
+    const chart = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: daily.map((d) => d.date.slice(5)),
+        datasets: [{
+          data: counts,
+          backgroundColor: counts.map((n) => (n ? c.accent : c.surface3)),
+          borderRadius: 3,
+          maxBarThickness: 38,
+          categoryPercentage: 0.9,
+          barPercentage: 0.55,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 350 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            backgroundColor: c.surface3,
+            titleColor: c.text,
+            bodyColor: c.text,
+            borderColor: 'rgba(255,255,255,.08)',
+            borderWidth: 1,
+            padding: 8,
+            callbacks: {
+              title: (items) => daily[items[0].dataIndex].date,
+              label: (item) => `${item.parsed.y} 条`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              color: c.textFaint,
+              maxRotation: 0,
+              autoSkip: true,
+              maxTicksLimit: 8,
+              font: { size: 10 },
+            },
+          },
+          y: {
+            beginAtZero: true,
+            suggestedMax: step * 4,
+            grid: { color: 'rgba(128,140,170,.12)' },
+            border: { display: false },
+            ticks: {
+              color: c.textFaint,
+              maxTicksLimit: 5,
+              font: { size: 10 },
+            },
+          },
+        },
+      },
     });
-
-    container.append(svg);
+    _charts.push(chart);
+    return chart;
   }
 
-  /* ---------------- 环形图 ---------------- */
+  /* ---------------- 环形图（Chart.js） ---------------- */
 
   function renderDonut(container, legendContainer, entries, total) {
     container.innerHTML = '';
@@ -124,59 +138,64 @@
       return;
     }
 
-    const SIZE = 148, R = 58, STROKE = 17;
-    const C = 2 * Math.PI * R;
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'donut');
-    svg.setAttribute('viewBox', `0 0 ${SIZE} ${SIZE}`);
+    const c = palette();
+    const canvas = document.createElement('canvas');
+    canvas.style.width = '148px';
+    canvas.style.height = '148px';
+    container.append(canvas);
 
-    const center = SIZE / 2;
-    let offset = 0;
-
-    entries.forEach(([key, count], index) => {
-      const fraction = count / total;
-      const dash = fraction * C;
-
-      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      circle.setAttribute('cx', center);
-      circle.setAttribute('cy', center);
-      circle.setAttribute('r', R);
-      circle.setAttribute('fill', 'none');
-      circle.setAttribute('stroke', TYPE_COLORS[index % TYPE_COLORS.length]);
-      circle.setAttribute('stroke-width', STROKE);
-      circle.setAttribute('stroke-dasharray', `${dash} ${C - dash}`);
-      circle.setAttribute('stroke-dashoffset', -offset);
-      circle.setAttribute('transform', `rotate(-90 ${center} ${center})`);
-      circle.setAttribute('class', 'seg');
-      const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-      title.textContent = `${key}：${count} 条（${(fraction * 100).toFixed(1)}%）`;
-      circle.append(title);
-      svg.append(circle);
-
-      offset += dash;
+    const colors = [c.accent, c.ok, c.warn, c.info, c.danger];
+    const chart = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: entries.map(([k]) => k || '未标注'),
+        datasets: [{
+          data: entries.map(([, v]) => v),
+          backgroundColor: entries.map((_, i) => colors[i % colors.length]),
+          borderColor: 'transparent',
+          borderWidth: 0,
+          hoverOffset: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        animation: { duration: 350 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            backgroundColor: c.surface3,
+            titleColor: c.text,
+            bodyColor: c.text,
+            borderColor: 'rgba(255,255,255,.08)',
+            borderWidth: 1,
+            padding: 8,
+            callbacks: {
+              label: (item) => {
+                const pct = ((item.parsed / total) * 100).toFixed(1);
+                return `${item.parsed} 条（${pct}%）`;
+              },
+            },
+          },
+        },
+      },
     });
+    _charts.push(chart);
 
-    const num = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    num.setAttribute('x', center);
-    num.setAttribute('y', center + 2);
-    num.setAttribute('class', 'center-num');
-    num.textContent = total;
-    svg.append(num);
-
-    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    label.setAttribute('x', center);
-    label.setAttribute('y', center + 18);
-    label.setAttribute('class', 'center-label');
-    label.textContent = '总题数';
-    svg.append(label);
-
-    container.append(svg);
+    // 中心数字：Chart.js 没有内建中心文案，用绝对定位的 div
+    container.classList.add('has-center');
+    container.append(el('div', { class: 'donut-center' }, [
+      el('div', { class: 'center-num', text: String(total) }),
+      el('div', { class: 'center-label', text: '总题数' }),
+    ]));
 
     entries.forEach(([key, count], index) => {
       legendContainer.append(el('div', { class: 'legend-item' }, [
         el('span', {
           class: 'legend-swatch',
-          style: `background:${TYPE_COLORS[index % TYPE_COLORS.length]}`,
+          style: `background:${colors[index % colors.length]}`,
         }),
         el('span', { text: key || '未标注' }),
         el('span', { class: 'val', text: String(count) }),
@@ -244,7 +263,8 @@
       }),
     );
 
-    // ---- 图表 ----
+    // ---- 图表（先销毁旧实例再重建，主题切换后取到新色）----
+    destroyCharts();
     renderBarChart($('chart-daily'), stats.daily || []);
     const typeEntries = Object.entries(stats.by_type || {});
     renderDonut($('chart-donut'), $('chart-legend'), typeEntries, stats.total);

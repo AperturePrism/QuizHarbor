@@ -17,32 +17,8 @@
 }
 @media (max-width: 1000px) { .charts-grid { grid-template-columns: 1fr; } }
 
-/* 柱状图 */
-.bar-chart { width: 100%; height: 190px; display: block; overflow: visible; }
-.bar-chart .bar {
-  fill: var(--accent);
-  opacity: .85;
-  transition: var(--transition);
-  cursor: pointer;
-}
-.bar-chart .bar:hover { opacity: 1; }
-.bar-chart .bar.zero { fill: var(--surface-3); opacity: 1; }
-.bar-chart .axis-label {
-  fill: var(--text-faint);
-  font-size: 9.5px;
-  font-family: var(--mono);
-}
-.bar-chart .grid-line {
-  stroke: var(--border-soft);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-}
-.bar-chart .bar-value {
-  fill: var(--text-dim);
-  font-size: 9.5px;
-  font-family: var(--mono);
-  text-anchor: middle;
-}
+/* 柱状图（Chart.js 渲染到 canvas，容器只管占位） */
+.chart-daily-box { width: 100%; height: 190px; }
 
 /* 环形图 */
 .donut-wrap {
@@ -52,21 +28,27 @@
   flex-wrap: wrap;
   justify-content: center;
 }
-.donut { width: 148px; height: 148px; flex-shrink: 0; }
-.donut circle { transition: var(--transition); }
-.donut .seg { cursor: pointer; }
-.donut .seg:hover { opacity: .82; }
-.donut .center-num {
-  fill: var(--text);
+/* donut 容器：canvas + 中心文字的定位上下文 */
+.donut-wrap .donut-box { position: relative; width: 148px; height: 148px; flex-shrink: 0; }
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.donut-center .center-num {
+  color: var(--text);
   font-size: 21px;
   font-weight: 600;
   font-family: var(--mono);
-  text-anchor: middle;
+  line-height: 1.15;
 }
-.donut .center-label {
-  fill: var(--text-faint);
+.donut-center .center-label {
+  color: var(--text-faint);
   font-size: 10px;
-  text-anchor: middle;
 }
 
 .legend { display: flex; flex-direction: column; gap: 9px; min-width: 130px; }
