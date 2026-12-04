@@ -1,5 +1,7 @@
 # QuizHarbor
 
+<img src="docs/images/logo.png" width="72" align="right" alt="QuizHarbor logo">
+
 > 本地优先的 AI 题库服务：**缓存 → 外部题库 → 大模型**，三级兜底，答案自动沉淀。
 
 ![CI](https://github.com/AperturePrism/QuizHarbor/actions/workflows/ci.yml/badge.svg)

@@ -34,7 +34,7 @@
     },
   ];
 
-  const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.6v3.1"/><path d="M8.4 9.2h7.2l1.3 11.2H7.1L8.4 9.2Z"/><path d="M9.1 12.9h5.8"/><path d="M10.2 5.7h3.6l1 3.5H9.2l1-3.5Z"/></svg>';
+  const LOGO = '<img src="images/logo.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">';
 
   function currentFile() {
     const path = location.pathname.split('/').pop() || 'index.html';
