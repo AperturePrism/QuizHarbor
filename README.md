@@ -2,9 +2,13 @@
 
 > 本地优先的 AI 题库服务：**缓存 → 外部题库 → 大模型**，三级兜底，答案自动沉淀。
 
+![QuizHarbor](docs/images/banner.png)
+
 为 [OCS](https://pages.zaizhexue.top/) 提供答案的本地题库服务。优先查本地
 SQLite 缓存，未命中再问外部题库，最后才调用任意 OpenAI 兼容大模型接口，
 并把答案写回本地 —— 库越用越厚，重复的题不再花 token。
+
+![查询链路](docs/images/architecture.png)
 
 ```
 OCS 问一道题
