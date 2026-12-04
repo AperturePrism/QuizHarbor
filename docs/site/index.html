@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>概览 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<div class="hero">
+  <h1>QuizHarbor</h1>
+  <p class="tagline">本地优先的 AI 题库服务：<strong>缓存 → 外部题库 → 大模型</strong>，三级兜底，答案自动沉淀。</p>
+  <div class="cta">
+    <a class="btn primary" href="deploy.html">开始部署</a>
+    <a class="btn" href="https://github.com/AperturePrism/QuizHarbor">GitHub 仓库</a>
+  </div>
+</div>
+
+<p>为 <a href="https://pages.zaizhexue.top/" target="_blank" rel="noopener">OCS</a> 提供答案的本地题库服务。优先查本地 SQLite 缓存，未命中再问外部题库，最后才调用任意 OpenAI 兼容大模型接口，并把答案写回本地 —— 库越用越厚，重复的题不再花 token。</p>
+
+<img src="images/banner.png" alt="QuizHarbor banner" style="margin-top:18px">
+
+<h2>一次答题请求的完整路径</h2>
+
+<div class="flow-cards">
+  <div class="flow-card hit">
+    <div class="num">01 · 命中最快</div>
+    <div class="name">本地缓存</div>
+    <div class="desc">归一化题干精确匹配 SQLite，毫秒级返回，零成本。</div>
+  </div>
+  <div class="flow-card">
+    <div class="num">02</div>
+    <div class="name">外部题库</div>
+    <div class="desc">可配多个，错峰竞速查询，命中即落库。</div>
+  </div>
+  <div class="flow-card">
+    <div class="num">03</div>
+    <div class="name">大模型兜底</div>
+    <div class="desc">任意 OpenAI 兼容接口，支持多模态图片题。</div>
+  </div>
+</div>
+
+<blockquote><p><strong>关键设计</strong>：不管哪一层答上来的，答案都会写回本地库。同一道题第二次问，直接走缓存 —— 题库越用越厚，token 越花越少。</p></blockquote>
+
+<p>完整链路图（含延迟标注与存储层说明）：</p>
+<img src="images/architecture.png" alt="查询链路架构图">
+
+<h2>核心特性</h2>
+<ul>
+  <li><strong>一键对接 OCS</strong> — 内置题库配置生成器，复制即用；带链路自测和 <code>@connect</code> 提示</li>
+  <li><strong>题干归一化</strong> — 忽略题型前缀、题号、章节标注、全半角差异，跨平台同一道题能匹配上</li>
+  <li><strong>答案对齐</strong> — 简称自动还原成选项原文，判断题「正确/错误」自动归一成「对/错」</li>
+  <li><strong>来源优先级</strong> — AI 答案不会覆盖导入 / 手工录入的验证答案</li>
+  <li><strong>同题并发合并</strong> — 多设备同时答同一道题，只查一次外部资源</li>
+  <li><strong>CSV / Excel 导入</strong> — 自动识别编码，支持分列选项与字母答案转换</li>
+  <li><strong>WebUI 管理台</strong> — 统计图表、题库管理、导入导出、链路自测、深浅色主题</li>
+</ul>
+
+<h2>文档导航</h2>
+<table>
+  <tr><th>页面</th><th>内容</th></tr>
+  <tr><td><a href="deploy.html">部署</a></td><td>Docker / 裸跑 / systemd 三种方式</td></tr>
+  <tr><td><a href="config.html">配置</a></td><td>config.json 全字段、常见 AI 服务、环境变量</td></tr>
+  <tr><td><a href="ocs.html">对接 OCS</a></td><td>五步接入、@connect、链路自测</td></tr>
+  <tr><td><a href="import.html">导入与导出</a></td><td>CSV/Excel 向导、分列选项、字母答案、来源优先级</td></tr>
+  <tr><td><a href="upstream.html">外部题库</a></td><td>错峰竞速、内置言溪适配、自定义题库模板</td></tr>
+  <tr><td><a href="api.html">API 参考</a></td><td>/api/query 与全部管理接口</td></tr>
+  <tr><td><a href="normalize.html">题干归一化</a></td><td>处理规则、语义敏感边界、章节标注的坑</td></tr>
+  <tr><td><a href="answers.html">答案校验与对齐</a></td><td>三档匹配、简称对齐、判断题归一、拒答不入库</td></tr>
+  <tr><td><a href="how-it-works.html">查询链路</a></td><td>三级兜底、并发合并、超时预算的完整设计</td></tr>
+</table>
+</main>
+</div>
+</body>
+</html>

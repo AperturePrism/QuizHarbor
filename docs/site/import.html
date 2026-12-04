@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>导入与导出 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>导入与导出</h1>
+
+<h2>四步向导</h2>
+<ol>
+  <li><strong>选择文件</strong> — 拖放上传，支持 csv / tsv / xlsx，自动识别 UTF-8 / GBK 编码</li>
+  <li><strong>预览与映射</strong> — 列名映射向导 + 逐行校验（缺答案、文件内重复都会标出来）</li>
+  <li><strong>确认导入</strong> — 显示将写入 / 跳过 / 覆盖的数量</li>
+  <li><strong>完成</strong> — 结果汇总</li>
+</ol>
+
+<p>服务端<strong>不保存上传内容</strong>：解析结果直接返回给浏览器，确认时再原样 POST 回来。
+容器重启不丢状态，也不堆积内存。</p>
+
+<h2>表格格式</h2>
+<p>第一行建议是表头，列名中英文都认：<code>题目 / question</code>、<code>答案 / answer</code>、
+<code>选项 / options</code>、<code>题型 / type</code>。</p>
+
+<h3>两种选项写法（自动识别）</h3>
+<table>
+  <tr><th>写法</th><th>表头示例</th><th>处理</th></tr>
+  <tr><td>单列选项</td><td><code>选项</code>（单元格内换行或 <code>|</code> 分隔）</td><td>直接拆分</td></tr>
+  <tr><td><strong>分列选项</strong></td><td><code>选项A</code> <code>选项B</code> <code>选项C</code> <code>选项D</code></td><td>按字母顺序拼成 <code>A. xx\nB. yy...</code></td></tr>
+</table>
+
+<h3>字母答案自动转换</h3>
+<p>题库普遍只存字母（<code>C</code> / <code>A,C</code> / <code>ABCD</code>），而 OCS 要求答案必须是
+<strong>选项内容</strong>。导入时会把 <code>C</code> 转成第三个选项的原文，<code>A,C</code> 转成两段
+<code>###</code> 连接的选项内容。转不了的（选项缺失、字母越界）保留原样，由预览页标出来 ——
+<strong>不猜</strong>。</p>
+
+<h2>来源优先级（AI 不能覆盖验证答案）</h2>
+<table>
+  <tr><th>来源</th><th>可信度</th><th>说明</th></tr>
+  <tr><td><code>manual</code></td><td>100</td><td>人工录入 / 手工修正</td></tr>
+  <tr><td><code>import</code></td><td>90</td><td>CSV / Excel 导入的题库</td></tr>
+  <tr><td>其他（<code>ai</code> / 上游题库）</td><td>10</td><td>模型或外部题库的即时结果</td></tr>
+</table>
+
+<div class="callout warn">
+  <div class="co-title">为什么这条规则重要</div>
+  <p>导入的题库答案是对过标准答案的，让一次模型调用把它改掉等于主动拉低正确率 ——
+  实测线上库曾有 45 道题就是这样被 AI 答案盖错的。低可信来源不覆盖高可信来源；
+  高可信之间仍按后写覆盖（新导入、手工修正都生效）。</p>
+</div>
+
+<h2>导出</h2>
+<ul>
+  <li><strong>JSON / CSV / Excel</strong> 三种格式，「题库」页和导入页都能导</li>
+  <li>CSV 带 UTF-8 BOM，Excel 直接双击打开中文不乱码</li>
+  <li>支持按当前筛选条件导出（先搜再导）</li>
+</ul>
+
+<h2>批量修复历史答案</h2>
+<p>早期导入只带字母答案（选项已丢失）或上游返回了格式不符的内容时，
+<code>tools/fix_answers.py</code> 可以批量重新问 AI：</p>
+<pre><code># 预览（默认 dry-run，只列出问题记录）
+python tools/fix_answers.py
+
+# 先修 3 条确认质量
+python tools/fix_answers.py --apply --limit 3 --delay 1
+
+# 全部修复
+python tools/fix_answers.py --apply --delay 1</code></pre>
+<div class="callout warn"><p><strong>建议先备份数据库</strong>（复制 <code>question_bank.db</code> 即可）。</p></div>
+</main>
+</div>
+</body>
+</html>

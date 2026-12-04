@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>对接 OCS · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>对接 OCS</h1>
+
+<p>OCS 的题库配置本质是一个数组，第一个答上来的就停。把 QuizHarbor 放在数组里
+<strong>作为唯一入口</strong>即可 —— 外部题库的查询已经内置在服务内部，命中会落库，
+这比让 OCS 直接配多个题库强得多（外部答案能沉淀，本地库会长大）。</p>
+
+<h2>五步接入</h2>
+<ol>
+  <li>启动服务，浏览器打开 <code>http://&lt;本机IP&gt;:5000/</code></li>
+  <li>进「对接 OCS」页，点「复制配置」</li>
+  <li>打开 OCS → 设置 → 题库配置，粘贴保存</li>
+  <li>如果请求被拦，按页面提示往脚本头部加一行 <code>@connect</code></li>
+  <li>用页面底部的「链路自测」确认通了，再去答题</li>
+</ol>
+
+<div class="callout warn">
+  <div class="co-title">别用 127.0.0.1</div>
+  <p>OCS 脚本跑在<strong>你自己的浏览器</strong>里，配的地址必须是这台机器在局域网里的 IP
+  （例如 <code>http://192.168.1.100:5000</code>）。服务装在同一台机器上时，管理台会自动推断成回环地址并给出警告。</p>
+</div>
+
+<h2>handler 逻辑</h2>
+<p>页面生成的配置用官方文档的标准写法：</p>
+<pre><code>return (res) =&gt; res.code === 1 ? [res.question, res.answer] : [res.msg, undefined]</code></pre>
+<p>QuizHarbor 的响应同时带扁平字段和嵌套结构，标准 handler 原样可用；<code>code=0</code> 时
+<code>msg</code> 会带上原因（「题库未收录」「模型拒绝作答」等），OCS 界面直接显示。</p>
+
+<h2>@connect</h2>
+<p>油猴脚本的跨域白名单。被拦时在脚本头部元信息区加：</p>
+<pre><code>// @connect 192.168.1.100</code></pre>
+<p>管理台会按你配置的地址生成对应片段，一键复制。</p>
+
+<h2>链路自测</h2>
+<p>「对接 OCS」页底部的自测按钮在<strong>浏览器里</strong>发真实请求 —— 和 OCS 同源环境，
+能提前暴露 @connect / 鉴权 / 地址错配问题，不用等到答题才发现。</p>
+
+<h2>图片题</h2>
+<p>OCS 新版协议会把题目图片（base64）一并传过来。配置多模态模型后自动识图作答；
+外部题库只认文字，带图题会跳过外部题库直接问 AI。</p>
+</main>
+</div>
+</body>
+</html>

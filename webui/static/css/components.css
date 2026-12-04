@@ -447,6 +447,9 @@ select { cursor: pointer; }
   box-shadow: var(--shadow-lg);
   animation: toast-in .18s ease;
   max-width: 90vw;
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 @keyframes toast-in {
   from { transform: translateY(8px); opacity: 0; }
@@ -455,6 +458,19 @@ select { cursor: pointer; }
 .toast.ok { border-color: var(--ok); }
 .toast.err { border-color: var(--danger); }
 .toast.warn { border-color: var(--warn); }
+.toast-action {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.toast-action:hover { text-decoration: underline; }
+.toast-action:disabled { opacity: .45; cursor: default; text-decoration: none; }
 
 /* ---------------- 校验清单 / 步骤条 ---------------- */
 

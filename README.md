@@ -3,9 +3,12 @@
 > 本地优先的 AI 题库服务：**缓存 → 外部题库 → 大模型**，三级兜底，答案自动沉淀。
 
 ![CI](https://github.com/AperturePrism/QuizHarbor/actions/workflows/ci.yml/badge.svg)
+![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
-![Tests](https://img.shields.io/badge/tests-461%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-478%20passing-brightgreen)
+
+**[在线文档](https://apertureprism.github.io/QuizHarbor/)** —— 部署、配置、对接 OCS、API 参考等完整文档。
 
 ![QuizHarbor](docs/images/banner.png)
 

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>查询链路 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>查询链路</h1>
+
+<p>一次答题请求的完整路径：</p>
+<img src="images/architecture.png" alt="查询链路架构图">
+
+<h2>三层依次尝试</h2>
+<div class="flow-cards">
+  <div class="flow-card hit">
+    <div class="num">L1 · ~1ms</div>
+    <div class="name">本地缓存</div>
+    <div class="desc">归一化题干精确匹配 SQLite。命中后还会校验答案格式，脏数据自动跳过重问。</div>
+  </div>
+  <div class="flow-card">
+    <div class="num">L2 · ~1s</div>
+    <div class="name">外部题库</div>
+    <div class="desc">错峰竞速：600ms 没回就发下一个，谁先命中用谁。命中即落库。</div>
+  </div>
+  <div class="flow-card">
+    <div class="num">L3 · ~3s</div>
+    <div class="name">大模型兜底</div>
+    <div class="desc">任意 OpenAI 兼容接口；图片题走多模态。入库前做拒答判定与格式校验。</div>
+  </div>
+</div>
+
+<h2>同题并发合并（in-flight coalescing）</h2>
+<p>OCS 刷题时同一道题经常同时来多个请求（多设备、页面并发、脚本重试）。
+没有合并的话 N 个并发 = N 次外部调用，全是白花的钱。</p>
+<ul>
+  <li>以归一化题干为 key 合并：第一个请求真正去查，其余等待它的结果</li>
+  <li>3 秒 TTL 内的重复请求直接复用最近结果</li>
+  <li>等待超时或首个请求失败时，等待者降级为自己查 —— 最坏退化为无合并行为</li>
+  <li>图片题不合并</li>
+</ul>
+
+<h2>超时预算（AI budget）</h2>
+<p>OCS 的题库连通性检查只等几百毫秒（实测约 390ms），而外部题库 ~1s、AI ~3s，
+都装不进这个窗口。处理方式：</p>
+<ol>
+  <li><strong>识别探测请求</strong>（带图 + 固定测试题）：只查本地缓存，秒回</li>
+  <li><strong>HEAD / 无 title 请求</strong>：返回 200 —— 否则 OCS 把题库标成「连接失败(400)」</li>
+  <li><strong>正常答题超预算</strong>：先返回「正在后台查询」，AI 转后台补缓存，下次命中</li>
+</ol>
+
+<h2>答案回写</h2>
+<p>任一层命中都会落库（<code>cache_ai_answer</code> 控制）：</p>
+<ul>
+  <li>来源优先级 <code>manual &gt; import &gt; ai</code>，AI 不覆盖验证答案</li>
+  <li>入库前校验：拒答、题干回显、格式与题型不匹配都不入库</li>
+  <li>缓存命中时也会校验格式 —— 历史脏数据自动触发重新提问，自愈</li>
+</ul>
+
+<h2>存储</h2>
+<ul>
+  <li>SQLite + WAL，并发读不阻塞写</li>
+  <li><code>question_norm</code> 索引支撑归一化查询；<code>created_at</code> 索引支撑统计</li>
+  <li>配置（config.json）与数据（question_bank.db）分离，都在 <code>OCS_DATA_DIR</code>，容器重建不丢</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

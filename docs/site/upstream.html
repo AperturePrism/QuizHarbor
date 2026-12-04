@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>外部题库 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>外部题库</h1>
+
+<p>本地题库答不上来时，依次去外部题库查，<strong>拿到的答案会存进本地库</strong> ——
+下次同样（或写法相近）的题直接命中缓存，不必再问。</p>
+
+<h2>错峰竞速（hedge）</h2>
+<p>多个外部题库不是串行遍历，而是<strong>错峰并发</strong>：</p>
+<ul>
+  <li>第 1 个题库发出 600ms 后还没回，就把第 2 个也发出去（再 600ms 发第 3 个……）</li>
+  <li>谁先命中用谁，其余的请求自然结束</li>
+  <li>单库超时由 <code>upstream_timeout</code> 控制（默认 15s）</li>
+</ul>
+
+<blockquote><p><strong>为什么不做串行</strong>：串行时一个挂掉的慢库会拖住后面所有库 ——
+单库超时 15s、配 3 个库最坏要等 45s，OCS 早就超时了。竞速后延迟约等于最快命中库的耗时。</p></blockquote>
+
+<h2>为什么放服务内部而不是让 OCS 直接配</h2>
+<p>OCS 的题库配置是数组，按顺序查，第一个答上来的就停。如果外部题库直接配在 OCS 里：</p>
+<ol>
+  <li>外部返回的答案<strong>不会回写本地库</strong> —— 下次同一题还得再问它，本地库永远长不大</li>
+  <li>「本地未命中 → 外部命中」的顺序会让 AI 兜底几乎用不上</li>
+</ol>
+<p>放在服务内部就没有这些问题：无论哪一层答上来的，都会落库。</p>
+
+<h2>内置题库</h2>
+<p>目前内置<strong>言溪题库</strong>的适配器：WebUI「配置」页一键启用，填 token 即可。
+适配器负责把言溪的响应格式归一成统一结果，并做答案清洗（去编号前缀等）。</p>
+
+<h2>自定义题库</h2>
+<p>任何「发题干返回答案」的 HTTP 接口都能接。在 WebUI 里新增题库，定义：</p>
+<table>
+  <tr><th>字段</th><th>说明</th></tr>
+  <tr><td><code>url</code></td><td>接口地址</td></tr>
+  <tr><td><code>method</code></td><td><code>get</code> / <code>post</code></td></tr>
+  <tr><td><code>body</code></td><td>请求模板，<code>{title}</code> <code>{options}</code> <code>{type}</code> 占位</td></tr>
+  <tr><td><code>headers</code></td><td>鉴权头等</td></tr>
+  <tr><td><code>adapter</code></td><td>响应解析器（<code>generic</code> 自动探测 answer/data/result 字段及一层嵌套）</td></tr>
+</table>
+
+<p>「配置」页可以<strong>用未保存的配置试查一次</strong>（preview），调通了再保存。</p>
+
+<h2>批量拉题工具</h2>
+<p><code>tools/pull_bank.py</code> 提供完整流程：导出本地题目清单 → 向上游批量查询（带限速与断点续跑）→ 导入本地 → 统计命中率。</p>
+<pre><code># 1. 导出本地题库的题目清单
+python tools/pull_bank.py export-list --out questions.txt
+
+# 2. 向上游批量查询（限速 1 req/s）
+python tools/pull_bank.py pull --list questions.txt --out pulled.jsonl \
+    --url https://example.com/api/search --param "title={title}" --rps 1.0
+
+# 3. 导入本地题库（按归一化去重）
+python tools/pull_bank.py push --file pulled.jsonl
+
+# 4. 统计命中率
+python tools/pull_bank.py verify --list questions.txt --verbose</code></pre>
+
+<div class="callout warn">
+  <div class="co-title">使用边界</div>
+  <p>请确认你对目标服务有调用权限、且对方条款允许。题库内容通常有版权，整库搬运和
+  「答题时查一条」性质不同。工具只提供限速与重试，不对目标做合法性判断。</p>
+</div>
+</main>
+</div>
+</body>
+</html>

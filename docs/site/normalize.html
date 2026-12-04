@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>题干归一化 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>题干归一化</h1>
+
+<p>同一道题在不同平台上的写法差别很大：</p>
+<pre><code>【单选题】1+2 = ?
+1+2=?
+1. 1+2 = ?
+第1题 1+2 = ?
+１＋２＝？
+1+2 = ?（  ）</code></pre>
+<p>不做处理的话，精确匹配会把它们当成六道不同的题，每次都去问 AI。
+归一化后都变成 <code>1+2=</code>，直接命中缓存。</p>
+
+<h2>处理规则</h2>
+<ul>
+  <li>剥掉题型前缀（<code>【单选题】</code>）与题号（<code>1.</code> / <code>第2题</code> / <code>(3)</code>）</li>
+  <li>去掉末尾的<strong>章节标注</strong>（<code>（第一章 中国国防）</code>）与作答区（<code>（ ）</code> / <code>___</code>）</li>
+  <li>全角转半角、去空白与装饰性标点、统一小写</li>
+</ul>
+
+<div class="callout warn">
+  <div class="co-title">章节标注为什么必须剥掉</div>
+  <p>题库文件普遍在题干末尾带 <code>（第一章 中国国防）</code> 这类标注，而答题页面从不显示。
+  不剥的话，同一道题在库里和页面上是两个不同的归一化键 —— 实测一份 307 题的题库
+  因此<strong>一条都没命中</strong>。旧库升级时按 <code>norm_algo_version</code> 自动全表重算，无需手工操作。</p>
+</div>
+
+<h2>语义敏感</h2>
+<p>归一化只处理<strong>确定等价</strong>的写法差异：</p>
+<ul>
+  <li><code>下列哪个正确</code> 与 <code>下列哪个不正确</code> 不会被合并</li>
+  <li><code>HTTP端口</code> 与 <code>HTTPS端口</code> 也不会</li>
+</ul>
+<p>宁可漏合并（多问一次 AI），也不能把语义相反的题串答案。</p>
+
+<h2>相似匹配（谨慎使用）</h2>
+<p>「导入 / 导出」页的「查重 / 相似匹配」可以找出措辞相近的题目，但<strong>只用于人工核对</strong>。
+中文题干的前后缀高度雷同，字符相似度会误判 —— 实测 <code>德国的首都在哪里</code> 与
+<code>韩国的首都在哪里</code> 相似度 0.86，比与 <code>德国首都在哪里</code> 的 0.77 还高。</p>
+<p>所以相似匹配<strong>不参与自动答题</strong>，只有归一化后的精确等价才用于查询。</p>
+
+<h2>实现</h2>
+<ul>
+  <li>核心在 <code>utils/normalize.py</code>，数据库用 <code>question_norm</code> 列 + 索引</li>
+  <li>查询键 = <code>normalize_question(题干)</code>，同题并发合并（in-flight coalescing）也用同一个键</li>
+  <li>归一化规则升级时启动自动全表重算一次（旧键和新键对不上）</li>
+</ul>
+</main>
+</div>
+</body>
+</html>

@@ -126,21 +126,33 @@
     tbody.innerHTML = '';
 
     if (!state.items.length) {
-      const tr = el('tr');
-      const td = el('td', { colspan: '9' });
-      td.append(el('div', { class: 'empty-state' }, [
+      const searching = state.keyword || state.source || state.type;
+      const box = el('div', { class: 'empty-state' }, [
         el('div', { html: icon('list') }),
         el('div', {
           class: 'title',
-          text: state.keyword || state.source || state.type ? '没有匹配的记录' : '题库还是空的',
+          text: searching ? '没有匹配的记录' : '题库还是空的',
         }),
         el('div', {
           class: 'hint',
-          text: state.keyword || state.source || state.type
-            ? '换个关键词试试，或点「重置」清空筛选'
-            : '点右上角「新增」手动加题，或用「导入」批量导入 CSV / Excel',
+          text: searching
+            ? '换个关键词试试，或直接清除筛选条件'
+            : '手工添加一条，或批量导入 CSV / Excel',
         }),
-      ]));
+        // 空状态给出口：搜索时给「清除筛选」，真空库给「新增 / 导入」
+        el('div', { class: 'actions' }, searching
+          ? [el('button', { class: 'btn ghost', text: '清除筛选', onclick: () => resetFilters() })]
+          : [
+              el('button', { class: 'btn', text: '+ 新增题目', onclick: () => openEdit(null) }),
+              el('button', {
+                class: 'btn ghost', text: '去导入',
+                onclick: () => { location.hash = '#/import'; },
+              }),
+            ]),
+      ]);
+      const tr = el('tr');
+      const td = el('td', { colspan: '9' });
+      td.append(box);
       tr.append(td);
       tbody.append(tr);
       return;
@@ -361,17 +373,35 @@
   /* ---------------- 操作 ---------------- */
 
   async function removeOne(row) {
-    const okToGo = await confirmAction(
-      `确认删除这条题目？`,
-      row.question.length > 60 ? row.question.slice(0, 60) + '…' : row.question,
-    );
-    if (!okToGo) return;
+    // 删除可撤销：不再弹确认框（高频操作里确认框很烦），先删，
+    // toast 上给 6 秒撤销窗口。撤销按内容 upsert 恢复（id 会变，
+    // 但题干/答案/选项/题型都回来，匹配键是归一化题干所以查询不受影响）。
     try {
       await api('/api/questions/' + row.id, { method: 'DELETE' });
-      toast('已删除', 'ok');
       // 删掉当前页最后一条时回退一页
       if (state.items.length === 1 && state.page > 1) state.page -= 1;
       await Promise.all([load(), loadFilters()]);
+      toast('已删除 1 条', 'ok', {
+        label: '撤销',
+        fn: async () => {
+          try {
+            await api('/api/questions', {
+              method: 'POST',
+              body: {
+                question: row.question,
+                answer: row.answer,
+                options: row.options || '',
+                type: row.type || '',
+                source: row.source || 'manual',
+              },
+            });
+            toast('已恢复', 'ok');
+            await Promise.all([load(), loadFilters()]);
+          } catch (error) {
+            toast('恢复失败：' + error.message, 'err');
+          }
+        },
+      });
     } catch (error) {
       toast('删除失败：' + error.message, 'err');
     }

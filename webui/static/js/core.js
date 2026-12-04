@@ -89,17 +89,37 @@ window.OCS = window.OCS || {};
 
   /* ---------------- 提示 ---------------- */
 
-  function toast(message, kind) {
+  function toast(message, kind, action) {
     const stack = $('toast-stack');
     if (!stack) return;
-    const node = el('div', { class: 'toast ' + (kind || ''), text: message });
+    const node = el('div', { class: 'toast ' + (kind || '') });
+    node.append(el('span', { text: message }));
+    // action: {label, fn} —— toast 上的操作按钮（如「撤销」）
+    let done = false;
+    if (action && action.label && typeof action.fn === 'function') {
+      const btn = el('button', {
+        class: 'toast-action',
+        text: action.label,
+        onclick: () => {
+          done = true;
+          btn.disabled = true;
+          Promise.resolve(action.fn()).catch(() => {});
+          dismiss();
+        },
+      });
+      node.append(btn);
+    }
     stack.append(node);
-    setTimeout(() => {
+    const dismiss = () => {
+      if (done) return;
       node.style.transition = 'opacity .2s, transform .2s';
       node.style.opacity = '0';
       node.style.transform = 'translateY(6px)';
       setTimeout(() => node.remove(), 220);
-    }, kind === 'err' ? 4200 : 2600);
+    };
+    // 带操作按钮的 toast 停留更久，给用户反应时间
+    const ttl = action ? 6000 : (kind === 'err' ? 4200 : 2600);
+    setTimeout(dismiss, ttl);
   }
 
   /* ---------------- token ---------------- */

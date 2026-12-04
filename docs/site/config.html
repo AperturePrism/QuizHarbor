@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>配置 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>配置</h1>
+
+<pre><code>cp config.example.json config.json</code></pre>
+
+<p><code>config.json</code> 里有 <code>api_key</code> / <code>admin_token</code> 等敏感项，<strong>已被 <code>.gitignore</code> 排除、不进版本库</strong>。首次启动时若不存在，服务会用模板自动生成一份。</p>
+
+<p>改配置有两种方式：直接编辑 <code>config.json</code>，或在 WebUI 的「配置」页里改（推荐，<strong>热更新、改完即时生效</strong>）。</p>
+
+<h2>全字段说明</h2>
+
+<h3>服务</h3>
+<table>
+  <tr><th>字段</th><th>默认</th><th>说明</th></tr>
+  <tr><td><code>host</code></td><td><code>0.0.0.0</code></td><td>监听地址</td></tr>
+  <tr><td><code>port</code></td><td><code>5000</code></td><td>监听端口</td></tr>
+  <tr><td><code>admin_token</code></td><td><code>""</code></td><td>管理接口鉴权 token，留空 = 不鉴权。公网部署务必设置</td></tr>
+  <tr><td><code>webui_enabled</code></td><td><code>true</code></td><td>是否启用管理台（关闭后接口仍可用）</td></tr>
+  <tr><td><code>ocs_protect_query</code></td><td><code>false</code></td><td>是否给 /api/query 也加 token（默认关，脚本直连）</td></tr>
+</table>
+
+<h3>AI 接口</h3>
+<table>
+  <tr><th>字段</th><th>默认</th><th>说明</th></tr>
+  <tr><td><code>base_url</code></td><td>硅基流动</td><td>填到 <code>/v1</code> 即可，自动补 <code>/chat/completions</code></td></tr>
+  <tr><td><code>api_key</code></td><td><code>""</code></td><td>模型服务密钥</td></tr>
+  <tr><td><code>model</code></td><td>Qwen/QwQ-32B</td><td>模型名</td></tr>
+  <tr><td><code>native_params</code></td><td><code>true</code></td><td>是否发送厂商扩展参数（top_k / stop / response_format）。OpenAI 官方、DeepSeek、Kimi、本地 vLLM / Ollama 设 <code>false</code></td></tr>
+  <tr><td><code>temperature</code></td><td><code>0.1</code></td><td>低温度保证答案稳定</td></tr>
+  <tr><td><code>max_tokens</code></td><td><code>512</code></td><td>答案长度上限</td></tr>
+  <tr><td><code>timeout</code> / <code>max_retries</code></td><td><code>30</code> / <code>3</code></td><td>请求超时与重试次数（重试带指数退避）</td></tr>
+</table>
+
+<h3>OCS 对接与行为</h3>
+<table>
+  <tr><th>字段</th><th>默认</th><th>说明</th></tr>
+  <tr><td><code>ocs_bank_name</code></td><td>OCS 题库（自建）</td><td>显示在 OCS 题库列表里的名字</td></tr>
+  <tr><td><code>ocs_public_url</code></td><td><code>""</code></td><td>留空按浏览器地址推断；NAS 部署建议填局域网 IP</td></tr>
+  <tr><td><code>import_separator</code></td><td><code>#</code></td><td>发给 OCS 的多选答案连接符（存储层固定 <code>###</code>）</td></tr>
+  <tr><td><code>cache_ai_answer</code></td><td><code>true</code></td><td>AI 答案自动入库</td></tr>
+  <tr><td><code>ui_theme</code></td><td><code>dark</code></td><td><code>dark | light | auto</code></td></tr>
+</table>
+
+<h2>常见 AI 服务</h2>
+<table>
+  <tr><th>服务</th><th>base_url</th><th>native_params</th></tr>
+  <tr><td>硅基流动</td><td><code>https://api.siliconflow.cn/v1</code></td><td><code>true</code></td></tr>
+  <tr><td>DeepSeek</td><td><code>https://api.deepseek.com/v1</code></td><td><code>false</code></td></tr>
+  <tr><td>月之暗面 Kimi</td><td><code>https://api.moonshot.cn/v1</code></td><td><code>false</code></td></tr>
+  <tr><td>阿里通义</td><td><code>https://dashscope.aliyuncs.com/compatible-mode/v1</code></td><td><code>false</code></td></tr>
+  <tr><td>智谱 GLM</td><td><code>https://open.bigmodel.cn/api/paas/v4</code></td><td><code>false</code></td></tr>
+  <tr><td>OpenAI</td><td><code>https://api.openai.com/v1</code></td><td><code>false</code></td></tr>
+  <tr><td>OneAPI / NewAPI 中转</td><td>你的中转地址 <code>/v1</code></td><td>先试 <code>false</code></td></tr>
+  <tr><td>本地 Ollama</td><td><code>http://127.0.0.1:11434/v1</code></td><td><code>false</code></td></tr>
+  <tr><td>本地 vLLM</td><td><code>http://127.0.0.1:8000/v1</code></td><td>先试 <code>false</code></td></tr>
+</table>
+
+<blockquote><p>上游报 <code>Unrecognized request argument supplied: top_k</code> 之类错误，把 <code>native_params</code> 改成 <code>false</code> 即可 —— 它会剔除非标准字段。</p></blockquote>
+
+<h2>环境变量覆盖</h2>
+<p>所有配置项都可用环境变量覆盖，适合 Docker / systemd：</p>
+<pre><code>OCS_BASE_URL / OCS_API_KEY / OCS_MODEL / OCS_NATIVE_PARAMS
+OCS_HOST / OCS_PORT / OCS_ADMIN_TOKEN / OCS_TIMEOUT / OCS_MAX_RETRIES
+OCS_DATA_DIR            # 数据目录（config.json + question_bank.db）</code></pre>
+
+<div class="callout">
+  <div class="co-title">空环境变量不覆盖文件配置</div>
+  <p>compose 里写 <code>OCS_ADMIN_TOKEN: "${OCS_ADMIN_TOKEN:-}"</code> 而没配 .env 时会传入空字符串 —— 空值会被跳过，不会把 config.json 里配好的 token 抹掉（曾因此导致管理接口裸奔，已修并加回归测试）。</p>
+</div>
+</main>
+</div>
+</body>
+</html>

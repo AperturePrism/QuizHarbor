@@ -123,6 +123,7 @@ td.inline-edit input {
 .empty-state svg { width: 38px; height: 38px; opacity: .3; }
 .empty-state .title { font-size: 14px; color: var(--text-dim); }
 .empty-state .hint { font-size: 12.5px; }
+.empty-state .actions { display: flex; gap: 10px; margin-top: 8px; }
 
 /* 分页 */
 .pager {

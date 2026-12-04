@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>部署 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>部署</h1>
+
+<h2>Docker（推荐）</h2>
+<pre><code>git clone https://github.com/AperturePrism/QuizHarbor.git ocs-question-bank
+cd ocs-question-bank
+mkdir -p data
+cp .env.example .env &amp;&amp; vi .env        # 填 OCS_ADMIN_TOKEN 等敏感项
+docker compose build
+docker compose up -d</code></pre>
+
+<p>配置与数据库都在 <code>./data</code> 卷里，重建容器不丢数据。启动时 entrypoint 会把 <code>data/</code> 属主修正为容器内的 <code>ocs</code>(uid 1000)，宿主机目录属主不影响运行。</p>
+
+<div class="callout">
+  <div class="co-title">敏感项走 .env 注入</div>
+  <p><code>OCS_ADMIN_TOKEN</code> 等通过 <code>.env</code> 注入（compose 里用 <code>${OCS_ADMIN_TOKEN:-}</code> 读取），优先级高于 <code>data/config.json</code>。<code>.env</code> 已被 <code>.gitignore</code> 排除，不要提交上去。改了环境变量后 <code>docker compose up -d</code> 重启生效。</p>
+</div>
+
+<div class="callout warn">
+  <div class="co-title">构建时报 Network is unreachable？</div>
+  <p>Docker daemon 走了代理而构建容器拿不到出口。<code>docker-compose.yml</code> 里已配置 <code>build.network: host</code> 绕过；如果你的 compose 版本不支持该字段，临时 <code>docker build --network host</code> 也可以。</p>
+</div>
+
+<h3>常用运维命令</h3>
+<pre><code>docker compose logs -f              # 看日志
+docker compose restart              # 重启
+docker compose up -d --build        # 改代码后重建
+docker compose down                 # 停止</code></pre>
+
+<h2>不用 Docker</h2>
+<pre><code>pip install -r requirements.txt waitress
+OCS_ADMIN_TOKEN=你的token waitress-serve --call --host 0.0.0.0 --port 5000 main:create_app</code></pre>
+
+<div class="callout warn">
+  <div class="co-title">--call 必须加</div>
+  <p>否则 waitress 会把 <code>create_app</code> 当成 WSGI app 直接调用并报 <code>create_app() takes 0 positional arguments but 2 were given</code>。</p>
+</div>
+
+<h2>systemd</h2>
+<pre><code>[Unit]
+Description=QuizHarbor
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ocs-question-bank
+Environment=OCS_ADMIN_TOKEN=你的token
+Environment=OCS_DATA_DIR=/var/lib/ocs-question-bank
+ExecStart=/usr/local/bin/waitress-serve --call --host=0.0.0.0 --port=5000 main:create_app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+
+<h2>环境要求</h2>
+<ul>
+  <li>Python 3.9+（推荐 3.11+，Docker 镜像用 3.12）</li>
+  <li>无数据库依赖 —— SQLite 是 Python 内建的</li>
+</ul>
+
+<blockquote><p>SQLite 使用 WAL 模式，并发读没有问题；写操作已做 <code>busy_timeout</code> 与 upsert 处理。单机部署撑个人 / 小团队使用绰绰有余。</p></blockquote>
+
+<h2>升级</h2>
+<p>代码更新后：</p>
+<pre><code>git pull
+docker compose up -d --build</code></pre>
+<p>数据库 schema 变更与归一化算法升级都在启动时自动迁移（按 <code>norm_algo_version</code> 判断是否需要全表重算），不需要手工操作。</p>
+</main>
+</div>
+</body>
+</html>

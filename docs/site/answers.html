@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>答案校验与对齐 · QuizHarbor 文档</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>答案校验与对齐</h1>
+
+<h2>答案有效性判定</h2>
+<p>AI 返回的内容不一定都是答案，两类必须区分：</p>
+<table>
+  <tr><th>情况</th><th>例子</th><th>处理</th></tr>
+  <tr><td>接口/模型失败</td><td><code>API调用失败: HTTP 401</code></td><td>不缓存，<code>code=0</code></td></tr>
+  <tr><td>模型拒绝作答</td><td><code>无法作答</code> / <code>抱歉，我无法回答</code></td><td><strong>不缓存</strong>，<code>code=0</code>，msg 透出原因</td></tr>
+  <tr><td>正常答案</td><td><code>北京</code> / <code>封装###继承###多态</code></td><td>缓存并返回</td></tr>
+</table>
+
+<div class="callout warn">
+  <div class="co-title">为什么拒答也不能缓存</div>
+  <p>一旦写进库，这道题以后每次查询都命中那条无用的「无法作答」，再也不会去问 AI ——
+  相当于<strong>永久污染</strong>。判定做得很保守：只认「很短的回复 + 整体等于某拒绝短语」，
+  <code>这句话表达了作者无法确定的心情</code> 这类正常答案不会被误伤。</p>
+</div>
+
+<h2>答案格式校验（三档匹配）</h2>
+<p>选择题必须返回<strong>选项内容</strong>，返回字母或不带选项的编号文本都会导致 OCS 提示
+「答案和选项不匹配」。校验在两个位置生效：<strong>写入前</strong>（不合格不入库）和
+<strong>命中时</strong>（不合格跳过缓存重新问 AI —— 自愈）。</p>
+
+<p>题库之间标点和写法经常不一致，逐字比对会误判，所以按三档判断，命中任一即合格：</p>
+<ol>
+  <li><strong>精确</strong>：答案等于某个选项（去掉 <code>A.</code> 前缀后）</li>
+  <li><strong>归一化</strong>：去标点/书名号/空白后互相包含（<code>宪法</code> ↔ <code>《中华人民共和国宪法》</code>）</li>
+  <li><strong>多段</strong>：多选/多空，每段都能在选项里找到</li>
+</ol>
+
+<p>依然会被拒绝的：纯字母答案（<code>C</code>）、带编号前缀（<code>1、防护系统</code>）、
+与选项语义不符（答案 <code>错</code> 配选项 <code>日本/印度/俄罗斯/美国</code>）。</p>
+
+<h2>答案对齐选项（简称 → 全称）</h2>
+<p>题库返回的常是简称，而页面选项是全称：</p>
+<pre><code>答案：  《兵役法》
+选项：  《中华人民共和国兵役法》     Dice 相似度仅 0.364</code></pre>
+<p>OCS 用 Dice 相似度（阈值 0.6）把答案匹配到页面选项，0.364 低于阈值 ——
+<strong>答案点不上去</strong>。所以返回前会把答案对齐成实际选项的原文：</p>
+<pre><code>《兵役法》  -&gt;  《中华人民共和国兵役法》
+宪法       -&gt;  《中华人民共和国宪法》
+扩张型      -&gt;  扩张型国防</code></pre>
+
+<p>对齐只在<strong>能唯一确定</strong>时做；匹配不到或有多个候选时原样返回 —— 猜错比不猜更糟。
+多段答案逐段对齐，<strong>有一段对不上就整体不替换</strong>。</p>
+
+<div class="callout">
+  <div class="co-title">顺序很重要</div>
+  <p>必须先在存储格式（<code>###</code>）上对齐，再换成发送格式（<code>#</code>）。
+  反过来的话多段答案会被当成一整段，对齐直接失效 —— 单选没事，多选的简称对齐整条链路是断的。</p>
+</div>
+
+<h2>判断题答案归一</h2>
+<p>题库里常存「正确 / 错误」，而页面选项是「对 / 错」，两者 Dice 相似度为 0。
+返回前自动归一：</p>
+<pre><code>正确 / √ / T / true  -&gt;  对
+错误 / × / F / false -&gt;  错</code></pre>
+<p>只在选项确实是「对/错」两项时才替换，不会误伤普通选择题。<code>raw=1</code> 可跳过所有对齐拿原始格式（排障用）。</p>
+</main>
+</div>
+</body>
+</html>
