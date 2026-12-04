@@ -11,9 +11,10 @@ if [ "$(id -u)" = "0" ]; then
     mkdir -p "$DATA_DIR"
     chown -R "$APP_UID:$APP_GID" "$DATA_DIR" 2>/dev/null || true
 
-    # 首次启动时用镜像内默认配置初始化，之后 WebUI 的改动都落在数据卷
-    if [ ! -f "$DATA_DIR/config.json" ] && [ -f /app/config.json ]; then
-        cp /app/config.json "$DATA_DIR/config.json"
+    # 首次启动时用镜像内的模板初始化，之后 WebUI 的改动都落在数据卷
+    # （镜像里只放 config.example.json，真实 config.json 含密钥不进仓库）
+    if [ ! -f "$DATA_DIR/config.json" ] && [ -f /app/config.example.json ]; then
+        cp /app/config.example.json "$DATA_DIR/config.json"
         chown "$APP_UID:$APP_GID" "$DATA_DIR/config.json" 2>/dev/null || true
         echo "[entrypoint] 已初始化 $DATA_DIR/config.json"
     fi

@@ -13,7 +13,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \
  && pip install --no-cache-dir waitress==3.0.0
 
-COPY main.py config.json ./
+# config.example.json 作为首次启动的配置种子（config.json 含密钥不进仓库；
+# entrypoint 会把种子复制到 /data，数据卷里没有时 config.py 也会兜底生成）
+COPY main.py config.example.json ./
 COPY api/ ./api/
 COPY utils/ ./utils/
 COPY webui/ ./webui/
