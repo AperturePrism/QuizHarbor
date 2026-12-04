@@ -37,3 +37,8 @@ jobs:
           path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
+      # deploy-pages 偶发「Fetching artifact metadata failed」瞬时错误，
+      # 重跑一次即可自愈 —— 失败时自动重试，省得每次手动 rerun
+      - if: failure()
+        name: 重试部署（瞬时错误自愈）
+        uses: actions/deploy-pages@v4
