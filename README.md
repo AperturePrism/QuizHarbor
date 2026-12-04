@@ -49,6 +49,9 @@ OCS 问一道题
 **测试台** | **配置**
 ![测试台](docs/images/playground.png) | ![配置](docs/images/settings.png)
 
+> 各页面的功能细节、键盘快捷键见[文档站 · WebUI 指南](https://apertureprism.github.io/QuizHarbor/webui.html)；
+> 常见报错（连接失败 400 / 答案不匹配 / 忘了 token 等）见 [FAQ / 故障排查](https://apertureprism.github.io/QuizHarbor/faq.html)。
+
 ## 特性
 
 - **一键对接 OCS** — 内置题库配置生成器，复制即用；带链路自测和 `@connect` 提示
@@ -510,6 +513,7 @@ cp config.example.json config.json
     "admin_token": "",            // 留空 = 管理接口不鉴权；公网部署务必设置
     "webui_enabled": true,
     "ocs_protect_query": false,   // 是否给 /api/query 也加 token（默认关闭，脚本直连）
+    "rate_limit": 0,              // /api/query 每分钟请求数上限，0=不限；公网部署建议 60
 
     // ---- 导入 ----
     "import_separator": "#",              // 发给 OCS 的多选答案连接符（存储层固定 ###）
@@ -551,6 +555,7 @@ cp config.example.json config.json
 ```bash
 OCS_BASE_URL / OCS_API_KEY / OCS_MODEL / OCS_NATIVE_PARAMS
 OCS_HOST / OCS_PORT / OCS_ADMIN_TOKEN / OCS_TIMEOUT / OCS_MAX_RETRIES
+OCS_RATE_LIMIT / OCS_DATA_DIR
 ```
 
 ## 运行
@@ -688,7 +693,8 @@ GET /api/query?title=题目&options=A.xx%0AB.yy&type=single
 ## 测试
 
 ```bash
-# 单元测试
+# 单元测试（512 项：OCS 词汇 / 归一化 / 竞速 / 并发合并 / FTS / 限流 /
+# 备份 / 后台任务 / 流式导出 …，全部离线）
 python -m pytest tests/ -v
 
 # 端到端接口测试（84 项断言，覆盖 OCS 对接/导入/图片识别/探测兼容）

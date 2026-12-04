@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片题 · QuizHarbor 文档</title>
+<link rel="icon" href="images/logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>图片题与图片识别</h1>
+
+<h2>协议要求</h2>
+<p>OCS 新版的题库配置需要声明图片支持能力，<strong>缺了会报连接失败（400）</strong>，
+并在题库列表里显示「当前题库配置暂不支持图片、公式等题目处理」。</p>
+
+<p>「对接 OCS」页生成的配置已包含所需的四项：</p>
+<pre><code>{
+    "method": "post",                              // 图片是 base64，GET 拼 URL 会超长
+    "headers": { "Content-Type": "application/json" },
+    "data": {
+        "images": { "handler": "return (env) =&gt; env.images" },
+        "suggestion_title": "${suggestion_title}",
+        "suggestion_options": "${suggestion_options}",
+        "v": "2"
+    }
+}</code></pre>
+
+<p><code>images</code> 用的是 OCS 的「自定义字段解析方法」：值是对象且含 <code>handler</code> 时，
+OCS 会用 <code>new Function()</code> 编译它、传入 <code>env={title,options,type,images,...}</code>，
+取返回值作为实际发送的数据。</p>
+
+<h2>图片识别路径</h2>
+<p><strong>前提：配置的模型要支持图片输入。</strong>收到图片后走多模态路径：</p>
+<pre><code>有图 → 跳过外部题库（它们只认文字）→ 多模态模型 → 答案
+无图 → 本地缓存 → 外部题库 → 纯文本模型</code></pre>
+
+<p>模型通过 OpenAI 的 <code>image_url</code> 格式接收图片：</p>
+<pre><code>{"role": "user", "content": [
+  {"type": "text", "text": "……题目提示……"},
+  {"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}
+]}</code></pre>
+
+<h2>兼容的 images 形态</h2>
+<p>OCS 未公开这部分文档，以下形态都实测兼容：</p>
+<ul>
+  <li><code>["data:image/png;base64,..."]</code> —— data URI 数组</li>
+  <li><code>["https://cdn.example.com/a.png"]</code> —— 图片 URL 数组</li>
+  <li><code>[{"url": "..."}]</code> / <code>[{"base64": "...", "type": "image/png"}]</code> —— 对象数组</li>
+  <li>裸 base64 会自动补上 <code>data:image/png;base64,</code> 前缀</li>
+</ul>
+
+<h2>限制</h2>
+<ul>
+  <li>单张图超过 4MB 会被剔除（避免整个请求被上游拒掉）</li>
+  <li>一次最多带 4 张图</li>
+  <li>模型不支持图片时会返回明确提示，不会静默失败</li>
+  <li>图片题<strong>不参与同题并发合并</strong>（图片 base64 不进归一化键）</li>
+</ul>
+
+<div class="callout">
+  <div class="co-title">怎么确认模型支不支持图片？</div>
+  <p>「测试台」选中一道带图题跑一次，或「配置 → 测试连通性」；
+  也可以直接构造一个 <code>image_url</code> 请求（<code>data:image/png;base64,...</code>）试。
+  常见的多模态模型：gpt-4o、claude-3.5-sonnet、Qwen-VL 系列、GLM-4V、Gemini。</p>
+</div>
+
+<h2>OCS 侧配置自检</h2>
+<ol>
+  <li>题库列表里没有「暂不支持图片」提示 ✓</li>
+  <li>连接检查通过（探测请求只查缓存秒回，不用等模型）✓</li>
+  <li>答题时遇到图片题，OCS 界面显示「AI回答」来源 ✓</li>
+</ol>
+</main>
+</div>
+</body>
+</html>

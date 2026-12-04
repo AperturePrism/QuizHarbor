@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebUI 指南 · QuizHarbor 文档</title>
+<link rel="icon" href="images/logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>WebUI 使用指南</h1>
+
+<p>浏览器打开服务地址即可。<strong>配置了 <code>admin_token</code> 时首屏需输入 token</strong>，
+之后保存在 localStorage，不用重复输入。也可以用 <code>?token=xxx</code> 的书签直达。</p>
+
+<h2>六个页面</h2>
+
+<h3>概览</h3>
+<ul>
+  <li>统计卡：题库总量（按来源分布）、今日新增、<strong>近 7 天命中率</strong>（查询数 / 本地直命中 / 省下的 AI 调用）、当前模型、最近入库</li>
+  <li>近 14 天入库趋势（悬停看单日数量）、题型分布环形图（悬停看占比）</li>
+  <li>最近入库列表，点任意行直达该题详情</li>
+</ul>
+
+<h3>题库</h3>
+<ul>
+  <li>搜索框支持题干与答案全文检索（FTS5，≥3 字符走索引、更短的自动 LIKE）</li>
+  <li>按题型 / 来源筛选，按各列排序，20 - 100 条/页</li>
+  <li><strong>双击答案列直接改</strong>，回车保存 —— 修正错误答案最快的方式</li>
+  <li>行尾四个操作：查看详情、编辑、<strong>重新问 AI</strong>（覆盖答案）、删除</li>
+  <li>删除单个题目立即生效并可 6 秒内撤销；批量删除需确认（不可逆）</li>
+  <li>勾选多行后可批量删除 / 批量导出选中项</li>
+</ul>
+
+<h3>导入 / 导出</h3>
+<ul>
+  <li>四步向导：拖放上传 → 列映射与逐行校验预览 → 确认 → 结果（详见<a href="import.html">导入与导出</a>）</li>
+  <li>大批量（≥2000 行）自动转后台执行，按钮实时显示进度百分比</li>
+  <li>页面底部还有「查重 / 相似匹配」：输入题干看库里的重复或相近写法（仅人工核对用）</li>
+</ul>
+
+<h3>对接 OCS</h3>
+<ul>
+  <li>生成题库配置（JSON），一键复制到 OCS；支持「局域网 / 域名 / 两个都填」三种入口</li>
+  <li>带 <code>@connect</code> 油猴片段、接入步骤清单，页面底部的<strong>链路自测</strong>在浏览器里发真实请求</li>
+  <li>服务装在本机时会有回环地址警告 —— 配给 OCS 的地址必须是局域网 IP</li>
+</ul>
+
+<h3>测试台</h3>
+<ul>
+  <li><strong>完整查询</strong>：和 OCS 走完全一样的接口（缓存 → 外部 → AI），命中的答案会落库 —— 调完把题喂一遍就能预热缓存</li>
+  <li><strong>仅测 AI</strong>：直接上游模型、不缓存不落库，用来验证 base_url / api_key / model 是否配对</li>
+  <li>按单选 / 多选 / 判断 / 填空快速填示例；多选答案按配置的分隔符显示，<code>raw=1</code> 看存储格式</li>
+</ul>
+
+<h3>配置</h3>
+<table>
+  <tr><th>面板</th><th>内容</th></tr>
+  <tr><td>AI 接口</td><td>base_url / model / api_key / 参数，测试连通性（详见<a href="config.html">配置</a>）</td></tr>
+  <tr><td>服务与安全</td><td>监听地址端口、admin_token、WebUI 开关、<code>rate_limit</code> 查询限流</td></tr>
+  <tr><td>OCS 对接信息</td><td>题库名称、对外地址（影响生成的配置）</td></tr>
+  <tr><td>题型维护</td><td>中文题型批量转 OCS 词汇（先 dry-run 预览）</td></tr>
+  <tr><td>备份与恢复</td><td>备份列表 / 立即备份 / 下载 / 一键恢复（启动时与每天各自动备份一次）</td></tr>
+  <tr><td>危险区</td><td>清空题库（需输入确认文本）</td></tr>
+</table>
+
+<h2>键盘快捷键</h2>
+<p>按 <code>?</code> 在界面里随时查看。</p>
+<table>
+  <tr><th>键</th><th>作用</th></tr>
+  <tr><td><code>/</code></td><td>聚焦题库搜索框</td></tr>
+  <tr><td><code>n</code></td><td>新增题目（题库页）</td></tr>
+  <tr><td><code>t</code></td><td>循环切换深色 / 浅色 / 跟随系统</td></tr>
+  <tr><td><code>Esc</code></td><td>关闭弹窗 / 抽屉</td></tr>
+  <tr><td><code>g d</code> / <code>g q</code> / <code>g i</code> / <code>g o</code> / <code>g t</code> / <code>g s</code></td><td>跳转概览 / 题库 / 导入 / 对接 / 测试台 / 配置</td></tr>
+</table>
+
+<h2>主题</h2>
+<p>深色 / 浅色 / 跟随系统三种， <code>t</code> 键或顶栏按钮切换，偏好存在本地。图表配色跟随主题自动重建。</p>
+
+<div class="callout">
+  <div class="co-title">推荐的工作流</div>
+  <p>1. 导入 CSV 题库 → 2. 「测试台」把答错的题或题库没覆盖的重点题喂一遍（预热缓存）→
+  3. 「概览」看命中率涨没涨 → 4. 答错的题在「题库」页双击修正。</p>
+</div>
+</main>
+</div>
+</body>
+</html>

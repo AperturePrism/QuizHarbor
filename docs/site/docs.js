@@ -19,6 +19,7 @@
       label: '使用',
       items: [
         { href: 'ocs.html', text: '对接 OCS' },
+        { href: 'webui.html', text: 'WebUI 指南' },
         { href: 'import.html', text: '导入与导出' },
         { href: 'upstream.html', text: '外部题库' },
         { href: 'api.html', text: 'API 参考' },
@@ -30,6 +31,14 @@
         { href: 'normalize.html', text: '题干归一化' },
         { href: 'answers.html', text: '答案校验与对齐' },
         { href: 'how-it-works.html', text: '查询链路' },
+        { href: 'images.html', text: '图片题' },
+      ],
+    },
+    {
+      label: '帮助',
+      items: [
+        { href: 'faq.html', text: 'FAQ / 故障排查' },
+        { href: 'dev.html', text: '开发与测试' },
       ],
     },
   ];

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开发与测试 · QuizHarbor 文档</title>
+<link rel="icon" href="images/logo.png" type="image/png">
+<link rel="stylesheet" href="style.css">
+<script defer src="docs.js"></script>
+</head>
+<body>
+<div class="layout">
+<main class="content">
+<h1>开发与测试</h1>
+
+<p>纯 Python + 原生 JS/CSS，无前端构建步骤。改代码只需要一个编辑器和 pytest。</p>
+
+<h2>本地跑</h2>
+<pre><code>git clone https://github.com/AperturePrism/QuizHarbor.git
+cd QuizHarbor
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+cp config.example.json config.json      # 填 api_key
+python main.py                          # 开发服务器（Flask debug）</code></pre>
+<p>开发模式 Flask 还有 <code>debug/reloader</code>；改前端文件后刷新页面即可
+（静态资源版本号按文件 mtime 自动计算，不会有缓存问题）。</p>
+
+<h2>单元测试（512 项）</h2>
+<pre><code>python -m pytest tests/ -v</code></pre>
+<table>
+  <tr><th>文件</th><th>覆盖</th></tr>
+  <tr><td>test_ocs.py</td><td>OCS 词汇、答案对齐、配置生成</td></tr>
+  <tr><td>test_normalize.py</td><td>题干归一化</td></tr>
+  <tr><td>test_db_norm.py</td><td>归一化落库、来源优先级、查重</td></tr>
+  <tr><td>test_answer_validity.py</td><td>拒答不入库、环境变量覆盖行为</td></tr>
+  <tr><td>test_importer.py</td><td>CSV / XLSX 解析、编码探测、字母答案</td></tr>
+  <tr><td>test_bank_adapters.py</td><td>外部题库响应适配</td></tr>
+  <tr><td>test_upstream.py</td><td>外部题库竞速（hedge）</td></tr>
+  <tr><td>test_inflight.py</td><td>同题并发合并</td></tr>
+  <tr><td>test_query_integration.py</td><td>查询接口端到端（并发合并）</td></tr>
+  <tr><td>test_query_log.py</td><td>命中率统计</td></tr>
+  <tr><td>test_fts.py</td><td>FTS5 全文搜索与触发器同步</td></tr>
+  <tr><td>test_ratelimit.py</td><td>令牌桶限流</td></tr>
+  <tr><td>test_export_stream.py</td><td>流式导出一致性</td></tr>
+  <tr><td>test_backup.py</td><td>备份 / 恢复 / 路径穿越防护</td></tr>
+  <tr><td>test_jobs.py</td><td>后台导入任务</td></tr>
+  <tr><td>test_pull_bank.py</td><td>拉题工具</td></tr>
+</table>
+<p>全部离线，不依赖网络 —— mock 掉 requests 与外部服务。</p>
+
+<h2>端到端接口测试</h2>
+<pre><code># 起服务后跑（会写探针数据并在结束时清理，可重复执行）
+python test_api.py --auto
+
+# 指定地址与 token（测别的实例）
+python test_api.py --auto --base http://192.168.1.100:5000 --token 你的token
+
+# 自定义 AI 接口兼容性
+python tools/mock_openai.py 5099 &amp;
+python tools/test_custom_endpoint.py --mock-port 5099</code></pre>
+
+<h2>工具脚本</h2>
+<table>
+  <tr><th>脚本</th><th>用途</th></tr>
+  <tr><td><code>tools/pull_bank.py</code></td><td>从其他题库批量拉题（限速/断点续跑/命中率统计），见<a href="upstream.html">外部题库</a></td></tr>
+  <tr><td><code>tools/fix_answers.py</code></td><td>批量修复格式不合格的历史答案（重新问 AI），见<a href="import.html">导入与导出</a></td></tr>
+  <tr><td><code>tools/mock_openai.py</code></td><td>本地 mock OpenAI 端点</td></tr>
+  <tr><td><code>tools/test_custom_endpoint.py</code></td><td>对任意 base_url 跑兼容性用例</td></tr>
+</table>
+
+<h2>代码结构速览</h2>
+<pre><code>api/            路由层：query(无鉴权) / questions / config_api
+utils/          业务层：
+  db.py         数据访问：schema、来源优先级、FTS、备份接口的底层
+  ocs.py        OCS 词汇与答案对齐
+  normalize.py  归一化（norm_algo_version 管理键升级）
+  upstream.py   外部题库竞速
+  inflight.py   同题并发合并
+  ratelimit.py  令牌桶限流
+  jobs.py       后台任务
+  backup.py     自动备份
+  importer.py   CSV/XLSX 解析
+  aiAnwser.py   AI 调用、拒答判定、多模态
+  config.py     配置加载 / 热更新 / 环境变量覆盖
+webui/          管理台（原生 JS，无构建）</code></pre>
+
+<h2>改归一化算法时</h2>
+<ol>
+  <li>改 <code>utils/normalize.py</code></li>
+  <li><strong>必须</strong>递增 <code>NORM_ALGO_VERSION</code> —— 启动时检测版本变化自动全表重算，否则旧键和新键对不上、命中率会掉</li>
+  <li>在 <code>tests/test_normalize.py</code> 补回归用例</li>
+</ol>
+
+<h2>提交规范</h2>
+<ul>
+  <li>CI 跑三个 Python 版本（3.10 / 3.12 / 3.13），改完先本地 <code>pytest</code></li>
+  <li>commit 用中文、一行主题 + 正文说明动机（本项目风格见 <code>git log</code>）</li>
+  <li>发版：维护者打 <code>v*</code> tag，Release 工作流自动做测试 / 多架构镜像 / Release notes</li>
+  <li>文档更新同步改 <code>docs/site/</code>（纯 HTML，跟着 Pages 工作流部署）</li>
+</ul>
+
+<h2>加一个外部题库适配器</h2>
+<ol>
+  <li><code>utils/bank_adapters.py</code> 加一个函数：<code>(payload: dict) -&gt; {"answer": str} | None</code>，
+  注册进 <code>_ADAPTER_FUNCS</code></li>
+  <li>内置模板加进 <code>BUILTIN_BANKS</code>（url/method/body 模板）</li>
+  <li><code>tests/test_bank_adapters.py</code> 补测试（真实响应样本）</li>
+  <li>用户侧在 WebUI「配置 → 外部题库」即可启用</li>
+</ol>
+</main>
+</div>
+</body>
+</html>

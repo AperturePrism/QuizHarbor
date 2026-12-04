@@ -66,7 +66,17 @@
   <tr><td>POST</td><td><code>/api/questions/import/commit</code></td><td>提交导入</td></tr>
   <tr><td>GET / POST / PUT / DELETE</td><td><code>/api/upstream/banks[...]</code></td><td>外部题库 CRUD 与排序</td></tr>
   <tr><td>POST</td><td><code>/api/upstream/preview</code></td><td>用未保存配置试查外部题库</td></tr>
+  <tr><td>GET / POST</td><td><code>/api/backups</code></td><td>备份列表 / 手动备份</td></tr>
+  <tr><td>GET</td><td><code>/api/backups/&lt;name&gt;</code></td><td>下载备份文件</td></tr>
+  <tr><td>POST</td><td><code>/api/backups/&lt;name&gt;/restore</code></td><td>恢复备份（重启生效，恢复前自动备份当前库）</td></tr>
+  <tr><td>GET</td><td><code>/api/questions/jobs/&lt;id&gt;</code></td><td>后台导入任务进度（status/done/result）</td></tr>
 </table>
+
+<h3>导入的两种模式</h3>
+<p><code>/import/commit</code> 默认同步返回结果；<strong>items ≥ 2000 行</strong>或
+显式 <code>{"async": true}</code> 时返回 <code>{"job_id", "async": true, "total"}</code>，
+前端轮询 <code>/api/questions/jobs/&lt;id&gt;</code> 直到 <code>status=done</code>
+拿 <code>result</code>（added/updated/skipped/errors），失败时 <code>status=error</code> 带 <code>error</code> 文本。</p>
 
 <h2>导入预览响应</h2>
 <pre><code>{
