@@ -164,8 +164,12 @@ def _load_from_disk() -> dict[str, Any]:
         except (json.JSONDecodeError, OSError) as exc:
             print(f"[config] 读取 {CONFIG_PATH} 失败，使用默认值: {exc}")
     for env_key, config_key in ENV_MAP.items():
-        if env_key in os.environ:
-            config[config_key] = _coerce(config_key, os.environ[env_key])
+        # 空值不覆盖：`OCS_ADMIN_TOKEN=` 这种「变量存在但没填」很常见
+        # （docker-compose 里写 `${OCS_ADMIN_TOKEN:-}` 就会出现），
+        # 如果让它覆盖，config.json 里配好的 token 会被抹成空，管理接口直接裸奔。
+        value = os.environ.get(env_key)
+        if value is not None and value.strip() != "":
+            config[config_key] = _coerce(config_key, value)
     return config
 
 

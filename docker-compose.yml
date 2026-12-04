@@ -9,9 +9,7 @@ services:
     container_name: ocs-question-bank
     restart: unless-stopped
     ports:
-      # 宿主机 5000 被 EasyBot 占用，这里映射到 5092（与 config.json 的 port 一致）。
-      # 反向代理指向宿主机的 5092 即可。
-      - "5092:5000"
+      - "5000:5000"
     volumes:
       # 配置与数据库都放在数据卷，重建容器不丢数据。
       # entrypoint 启动时会修正该目录属主，宿主机目录属主不影响运行。

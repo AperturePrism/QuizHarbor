@@ -267,3 +267,47 @@ def test_probe_titles_do_not_get_deleted_by_tests():
             or "__" in line                # 探针前缀
             or "probe" in line.lower()
         ), f"可疑的删除操作，可能误删真实数据: {line}"
+
+
+# ---------------------------------------------------------------- 环境变量覆盖
+
+def test_empty_env_var_does_not_override_config(tmp_path, monkeypatch):
+    """空环境变量不能覆盖 config.json。
+
+    docker-compose 里写 `OCS_ADMIN_TOKEN: "${OCS_ADMIN_TOKEN:-}"` 时，
+    没设 .env 就会传入空字符串。如果让它覆盖，config.json 里的 token
+    会被抹掉，管理接口失去鉴权。
+    """
+    import importlib
+    import json
+
+    (tmp_path / "config.json").write_text(
+        json.dumps({"admin_token": "from-file", "port": 5000}), encoding="utf-8"
+    )
+    monkeypatch.setenv("OCS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("OCS_ADMIN_TOKEN", "")
+    import utils.config as config
+    importlib.reload(config)
+    try:
+        assert config.get_config()["admin_token"] == "from-file"
+    finally:
+        monkeypatch.delenv("OCS_ADMIN_TOKEN", raising=False)
+        importlib.reload(config)
+
+
+def test_nonempty_env_var_overrides_config(tmp_path, monkeypatch):
+    import importlib
+    import json
+
+    (tmp_path / "config.json").write_text(
+        json.dumps({"admin_token": "from-file"}), encoding="utf-8"
+    )
+    monkeypatch.setenv("OCS_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("OCS_ADMIN_TOKEN", "from-env")
+    import utils.config as config
+    importlib.reload(config)
+    try:
+        assert config.get_config()["admin_token"] == "from-env"
+    finally:
+        monkeypatch.delenv("OCS_ADMIN_TOKEN", raising=False)
+        importlib.reload(config)
