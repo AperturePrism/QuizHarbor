@@ -27,6 +27,7 @@ from utils.aiAnwser import (
 )
 from utils.config import get_config
 from utils.inflight import coalesce as coalesce_inflight
+from utils.ratelimit import check_rate_limit
 from utils.upstream import query_upstream
 
 bp = Blueprint("query", __name__, url_prefix="/api")
@@ -239,6 +240,11 @@ def _read_params() -> dict[str, Any]:
 
 @bp.route("/query", methods=["GET", "POST", "HEAD"])
 def search_answer():
+    # 限流（默认关闭，rate_limit>0 时启用）。公网部署防扫描/滥用。
+    limited = check_rate_limit(get_config())
+    if limited is not None:
+        return limited
+
     raw_params = _read_params()
 
     def text(key: str) -> str:

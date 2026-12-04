@@ -29,6 +29,7 @@
   <tr><td><code>admin_token</code></td><td><code>""</code></td><td>管理接口鉴权 token，留空 = 不鉴权。公网部署务必设置</td></tr>
   <tr><td><code>webui_enabled</code></td><td><code>true</code></td><td>是否启用管理台（关闭后接口仍可用）</td></tr>
   <tr><td><code>ocs_protect_query</code></td><td><code>false</code></td><td>是否给 /api/query 也加 token（默认关，脚本直连）</td></tr>
+  <tr><td><code>rate_limit</code></td><td><code>0</code></td><td>/api/query 每分钟请求数上限，0=不限；公网部署建议 60，触发后返回 429 + Retry-After</td></tr>
 </table>
 
 <h3>AI 接口</h3>

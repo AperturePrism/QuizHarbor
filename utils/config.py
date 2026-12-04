@@ -73,6 +73,7 @@ DEFAULTS: dict[str, Any] = {
     "ocs_public_url": "",
     # 是否给 /api/query 也加 token 校验（默认关闭，保持脚本可直接调用）
     "ocs_protect_query": False,
+    "rate_limit": 0,   # /api/query 每分钟请求数上限，0=不限（公网部署建议 60）
     "ui_theme": "dark",
 }
 
@@ -97,6 +98,7 @@ ENV_MAP = {
     "OCS_HOMEPAGE": "ocs_homepage",
     "OCS_PUBLIC_URL": "ocs_public_url",
     "OCS_PROTECT_QUERY": "ocs_protect_query",
+    "OCS_RATE_LIMIT": "rate_limit",
     "OCS_UPSTREAM_ENABLED": "upstream_enabled",
     "OCS_UPSTREAM_TIMEOUT": "upstream_timeout",
     "OCS_YANXI_TOKEN": "yanxi_token",
@@ -107,7 +109,7 @@ _BOOL_KEYS = {
     "upstream_enabled",
 }
 _INT_KEYS = {"port", "max_tokens", "timeout", "max_retries", "import_max_bytes",
-             "upstream_timeout"}
+             "upstream_timeout", "rate_limit"}
 _FLOAT_KEYS = {"temperature"}
 # 结构化字段：必须保持原类型，不能走 str() 转换（否则列表会变成字符串）
 _JSON_KEYS = {"upstream_banks"}

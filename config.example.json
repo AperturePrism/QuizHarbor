@@ -27,5 +27,6 @@
     "ocs_homepage": "",
     "ocs_public_url": "",
     "ocs_protect_query": false,
+    "rate_limit": 0,
     "ui_theme": "dark"
 }
