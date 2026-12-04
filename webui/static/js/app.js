@@ -87,6 +87,9 @@
   function enterApp() {
     $('login-gate').classList.add('hidden');
     $('app').classList.remove('hidden');
+    // 按 hash 恢复视图：刷新 / 直接打开深链接（如 #/questions）时
+    // 不触发 hashchange，需要显式路由一次，否则永远落在概览页。
+    applyRoute();
   }
 
   async function tryLogin(token) {

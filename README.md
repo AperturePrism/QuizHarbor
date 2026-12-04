@@ -2,6 +2,11 @@
 
 > 本地优先的 AI 题库服务：**缓存 → 外部题库 → 大模型**，三级兜底，答案自动沉淀。
 
+![CI](https://github.com/AperturePrism/QuizHarbor/actions/workflows/ci.yml/badge.svg)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Tests](https://img.shields.io/badge/tests-461%20passing-brightgreen)
+
 ![QuizHarbor](docs/images/banner.png)
 
 为 [OCS](https://pages.zaizhexue.top/) 提供答案的本地题库服务。优先查本地
@@ -20,6 +25,24 @@ OCS 问一道题
 ```
 
 自带一个网页管理台：统计、题库增删改查、导入导出、外部题库管理、链路自测。
+
+## 目录
+
+- [快速开始](#快速开始) · [快速对接 OCS](#快速对接-ocs)
+- [工作原理](#题干归一化跨平台匹配)：[题干归一化](#题干归一化跨平台匹配) / [答案有效性](#答案有效性判定) / [格式校验与对齐](#答案格式校验)
+- [导入题库](#导入题库csv--excel) · [批量拉题](#从其他题库批量拉题) · [外部题库兜底](#外部题库兜底提升命中率)
+- [配置](#配置) · [运行](#运行) · [WebUI](#webui) · [API](#api)
+- [测试](#测试) · [目录结构](#目录结构) · [生产部署](#生产部署)（[Docker](#docker推荐) / [systemd](#systemd)）
+
+## WebUI 一览
+
+| 概览 | 题库 |
+:---:|:---:
+![概览](docs/images/dashboard.png) | ![题库](docs/images/questions.png)
+**对接 OCS** | **导入 / 导出**
+![对接 OCS](docs/images/ocs.png) | ![导入导出](docs/images/import.png)
+**测试台** | **配置**
+![测试台](docs/images/playground.png) | ![配置](docs/images/settings.png)
 
 ## 特性
 
@@ -539,6 +562,8 @@ WebUI 地址。若监听在 `0.0.0.0` 且没配 `ocs_public_url`，会额外警�
 
 浏览器打开服务地址即可。**配置了 `admin_token` 时，首屏需输入 token**，之后保存在 localStorage。
 
+页面截图见开头 [WebUI 一览](#webui-一览)。
+
 | 页面 | 功能 |
 |:---|:---|
 | 概览 | 统计卡、近 14 天入库趋势图、题型分布环形图、最近入库 |
@@ -658,8 +683,8 @@ GET /api/query?title=题目&options=A.xx%0AB.yy&type=single
 ## 测试
 
 ```bash
-# 单元测试：OCS 词汇 / 归一化 / 答案格式与对齐 / 图片解析 / CSV-XLSX / 拉题（400 项）
-python -m pytest tests/ -v   # 400 项
+# 单元测试
+python -m pytest tests/ -v
 
 # 端到端接口测试（84 项断言，覆盖 OCS 对接/导入/图片识别/探测兼容）
 python test_api.py --auto                        # 需要服务已启动
@@ -696,7 +721,7 @@ python test_api.py
 │   ├── upstream.py               # 外部题库兜底链路
 │   ├── importer.py               # CSV / XLSX 解析、编码探测、列映射
 │   └── aiAnwser.py               # AI 调用与答案解析
-├── tests/                        # pytest 单元测试（459 项）
+├── tests/                        # pytest 单元测试
 │   ├── test_ocs.py               # OCS 词汇、答案对齐、配置生成
 │   ├── test_normalize.py         # 题干归一化
 │   ├── test_db_norm.py           # 归一化落库、来源优先级、查重
@@ -729,7 +754,8 @@ mtime 自动计算（见 `utils/config.py` 的 `asset_version`），改完前端
 ### Docker（推荐）
 
 ```bash
-cp -r . /vol1/docker/ocs-question-bank && cd /vol1/docker/ocs-question-bank
+git clone https://github.com/AperturePrism/QuizHarbor.git ocs-question-bank
+cd ocs-question-bank
 mkdir -p data
 cp .env.example .env && vi .env        # 填 OCS_ADMIN_TOKEN 等敏感项
 docker compose build

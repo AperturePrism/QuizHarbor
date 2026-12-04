@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 单元测试
+        run: python -m pytest tests/ -q --tb=short
+      - name: 应用可启动（冒烟）
+        run: |
+          python - <<'PY'
+          import main
+          app = main.create_app()
+          client = app.test_client()
+          r = client.get("/api/auth")
+          assert r.status_code == 200, r.status_code
+          assert r.get_json()["success"] is True
+          print("smoke ok:", r.get_json())
+          PY
